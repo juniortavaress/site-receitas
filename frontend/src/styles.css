@@ -52,6 +52,7 @@ img { max-width: 100%; }
 .top-actions { display: flex; gap: 16px; align-items: center; min-width: 130px; justify-content: flex-end; }
 .btn-gold { text-decoration: none; background: var(--gold); color: var(--board); padding: 12px 20px; border-radius: 999px; font-weight: 600; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; }
 .btn-gold:hover { color: var(--board); filter: brightness(1.06); }
+.install-btn { background: transparent; border: 1px solid #6F7A72; color: var(--chalk); border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600; }
 .login-link { color: var(--sage); font-size: 14px; background: none; border: 0; padding: 8px 4px; }
 .login-link:hover { color: var(--chalk); }
 .foot { padding-top: 0; padding-bottom: 24px; text-align: right; min-height: 24px; }
@@ -337,7 +338,7 @@ a.polaroid:hover { transform: rotate(var(--tilt, -1.5deg)) translateY(-4px); }
   .form-actions .pill { flex: 1 1 auto; }
   .toast { bottom: 96px; }
 
-  .tabbar { position: sticky; bottom: 0; z-index: 20; background: var(--card); border-top: 1px solid var(--card-line); display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 4px 10px; }
+  .tabbar { position: sticky; bottom: 0; z-index: 20; background: var(--card); border-top: 1px solid var(--card-line); display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 4px calc(10px + env(safe-area-inset-bottom)); }
   .tabbar a { text-decoration: none; color: var(--brown); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; font-size: 12px; }
   .tabbar a.active { color: var(--rust); font-weight: 600; }
 }

@@ -54,6 +54,11 @@ export function refresh(match) {
   return Promise.all([...cache.keys()].filter(match).map(load));
 }
 
+export function forget(key) {
+  cache.delete(key);
+  emit();
+}
+
 export function resetCache() {
   cache.clear();
   inflight.clear();

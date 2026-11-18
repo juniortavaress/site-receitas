@@ -6,7 +6,7 @@ import { CameraIcon } from '../components/Icons';
 import { Loading } from '../components/bits';
 import { useToast } from '../context';
 import { NUTRITION, lineText } from '../format';
-import { refresh, useData } from '../store';
+import { forget, refresh, useData } from '../store';
 
 /** Keep exactly one empty line at the end so there is always a place to type the next ingredient. */
 export function withTrailingBlank(values) {
@@ -132,7 +132,8 @@ function Form({ id, initial, currentImg }) {
     if (!window.confirm('Excluir esta receita? Não dá para desfazer.')) return;
     try {
       await api.del(`recipes/${id}`);
-      await refresh((k) => k.startsWith('recipes') || k === 'categories');
+      forget(`recipes/${id}`);
+      await refresh((k) => k.startsWith('recipes') || k === 'categories' || k === 'shopping');
       navigate('/');
     } catch {
       toast('Não foi possível excluir.');

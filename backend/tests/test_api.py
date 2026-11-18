@@ -75,6 +75,14 @@ def test_etag_gives_304(client, recipe):
     assert again.status_code == 304 and not again.data
 
 
+def test_etag_gives_304_when_compressed(client, recipe):
+    gz = {"Accept-Encoding": "gzip"}
+    first = client.get("/api/recipes/%d" % recipe["id"], headers=gz)
+    assert first.headers["Content-Encoding"] == "gzip"
+    again = client.get("/api/recipes/%d" % recipe["id"], headers={**gz, "If-None-Match": first.headers["ETag"]})
+    assert again.status_code == 304
+
+
 def test_update_recipe(client, recipe):
     r = client.put(f"/api/recipes/{recipe['id']}", json={**RECIPE, "name": "Novo", "category": "Massas"})
     assert r.status_code == 200 and r.get_json()["name"] == "Novo" and r.get_json()["cat"] == "massas"

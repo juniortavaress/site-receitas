@@ -27,6 +27,7 @@ def app(tmp_path):
         "TESTING": True,
         "ADMIN_PASSWORD": PASSWORD,
         "SECRET_KEY": "test",
+        "COMPRESS_MIN_SIZE": 0,
         "DATA_DIR": str(tmp_path),
         "DB_PATH": str(tmp_path / "t.db"),
         "UPLOAD_DIR": str(tmp_path / "uploads"),

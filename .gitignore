@@ -12,3 +12,4 @@ backend/data/
 Identidades visuais*.html
 .vite/
 coverage/
+local/

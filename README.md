@@ -5,23 +5,16 @@ Um único container serve a API e o front.
 
 ## Rodar local
 
-```bash
-# back (porta 5000)
-cd backend
-python -m venv .venv && .venv\Scripts\activate        # Linux/Mac: source .venv/bin/activate
-pip install -r requirements-dev.txt
-set ADMIN_PASSWORD=minha-senha                         # Linux/Mac: export ADMIN_PASSWORD=...
-python -m app.seed                                     # opcional: 5 receitas de exemplo
-flask --app wsgi run
+Dê dois cliques em `start-local.bat` (precisa de Python instalado). Ele prepara o ambiente, sobe o site e abre `http://localhost:5000`. Login em `/entrar` com a senha `admin` (ou defina `ADMIN_PASSWORD` antes).
 
-# front em modo dev (porta 5173, faz proxy para o back)
-cd frontend && npm install && npm run dev
-```
+- Os dados locais ficam em `backend/data/` (fora do Git). Para recomeçar do zero, apague essa pasta.
+- A pasta `local/` (fora do Git) tem os dados de exemplo do design; o script os carrega no banco local. Eles não vão para produção.
+- Para mexer no front com recarga automática: `cd frontend && npm install && npm run dev` (porta 5173, com o back rodando).
 
 ## Testes
 
 ```bash
-cd backend  && python -m pytest          # 50 testes (API, auth, upload, parser de ingredientes)
+cd backend  && python -m pytest          # testes (API, auth, upload, parser de ingredientes)
 cd frontend && npm test                  # 32 testes (páginas e fluxos)
 ```
 

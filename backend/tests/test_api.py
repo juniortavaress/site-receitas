@@ -238,3 +238,16 @@ def test_env_password_with_trailing_newline_still_works(tmp_path, monkeypatch):
     app = create_app({"TESTING": True, "DATA_DIR": str(tmp_path), "DB_PATH": str(tmp_path / "e.db"),
                       "UPLOAD_DIR": str(tmp_path / "u")})
     assert app.test_client().post("/api/login", json={"password": "abc123"}).status_code == 200
+
+
+def test_creation_date_is_stored_and_survives_edits(client, recipe, app):
+    from app.db import get_db
+
+    def created():
+        with app.app_context():
+            return get_db().execute("SELECT created_at FROM recipes WHERE id = ?", (recipe["id"],)).fetchone()["created_at"]
+
+    first = created()
+    assert first  # filled by the database on insert
+    client.put(f"/api/recipes/{recipe['id']}", json={**RECIPE, "name": "Editada"})
+    assert created() == first  # editing never rewrites the creation date

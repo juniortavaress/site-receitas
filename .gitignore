@@ -1,0 +1,15 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.env
+data/
+backend/data/
+*.db
+*.db-wal
+*.db-shm
+Identidades visuais*.html
+.vite/
+coverage/

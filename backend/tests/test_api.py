@@ -182,12 +182,10 @@ def test_shopping_flow(client, recipe):
     items = [{"qty": "1", "name": "xícara de leite"}, {"qty": "300", "name": "g de frutas"}]
     assert client.put(f"/api/shopping/recipes/{rid}", json={"items": items}).get_json() == {"count": 2}
     client.put(f"/api/shopping/recipes/{rid}", json={"items": items})  # idempotent
-    extra = client.post("/api/shopping/items", json={"name": "papel toalha"})
-    assert extra.status_code == 201
 
     groups = client.get("/api/shopping").get_json()["groups"]
-    assert [g["title"] for g in groups] == ["Bolo de cenoura", None]
-    assert len(groups[0]["items"]) == 2 and groups[1]["recipeId"] is None
+    assert [g["title"] for g in groups] == ["Bolo de cenoura"]
+    assert len(groups[0]["items"]) == 2
 
     iid = groups[0]["items"][0]["id"]
     assert client.patch(f"/api/shopping/items/{iid}", json={"bought": True}).status_code == 200
@@ -196,7 +194,6 @@ def test_shopping_flow(client, recipe):
     assert client.patch("/api/shopping/items/9999", json={"bought": True}).status_code == 404
 
     assert client.delete(f"/api/shopping/recipes/{rid}").status_code == 204
-    assert client.delete(f"/api/shopping/items/{extra.get_json()['id']}").status_code == 204
     assert client.get("/api/shopping").get_json()["groups"] == []
 
 
@@ -204,7 +201,12 @@ def test_shopping_validation(client, recipe):
     assert client.put(f"/api/shopping/recipes/{recipe['id']}", json={"items": [{"qty": "1"}]}).status_code == 422
     assert client.put(f"/api/shopping/recipes/{recipe['id']}", json={"items": "x"}).status_code == 422
     assert client.put("/api/shopping/recipes/999", json={"items": []}).status_code == 404
-    assert client.post("/api/shopping/items", json={"name": ""}).status_code == 422
+
+
+def test_only_recipe_items_can_be_on_the_list(client, recipe):
+    # there is no endpoint for free-form items any more
+    assert client.post("/api/shopping/items", json={"name": "papel toalha"}).status_code in (404, 405)
+    assert client.delete("/api/shopping/items/1").status_code in (404, 405)
 
 
 # ---------- static / SPA ----------

@@ -8,7 +8,7 @@ bp = Blueprint("shopping", __name__)
 
 SQL = """
 SELECT s.id, s.recipe_id, s.qty, s.name, s.bought, r.name AS recipe, r.image
-FROM shopping s LEFT JOIN recipes r ON r.id = s.recipe_id
+FROM shopping s JOIN recipes r ON r.id = s.recipe_id
 ORDER BY s.id
 """
 MAX_ITEMS = 200
@@ -58,18 +58,6 @@ def remove_recipe_items(rid):
     return "", 204
 
 
-@bp.post("/api/shopping/items")
-@admin_required
-def add_item():
-    name = ((request.get_json(silent=True) or {}).get("name") or "").strip()
-    if not name or len(name) > 200:
-        return jsonify(error="invalid name"), 422
-    db = get_db()
-    with db:
-        new_id = db.insert("INSERT INTO shopping (recipe_id, name) VALUES (NULL, ?)", (name,))
-    return jsonify(id=new_id, qty="", name=name, bought=False), 201
-
-
 @bp.patch("/api/shopping/items/<int:iid>")
 @admin_required
 def update_item(iid):
@@ -83,11 +71,3 @@ def update_item(iid):
         return jsonify(error="not found"), 404
     return jsonify(id=iid, bought=bought)
 
-
-@bp.delete("/api/shopping/items/<int:iid>")
-@admin_required
-def delete_item(iid):
-    db = get_db()
-    with db:
-        db.execute("DELETE FROM shopping WHERE id = ?", (iid,))
-    return "", 204

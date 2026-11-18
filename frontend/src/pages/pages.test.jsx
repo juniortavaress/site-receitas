@@ -254,19 +254,18 @@ describe('Shopping', () => {
         { id: 10, qty: '1', name: 'xícara de leite', bought: false },
         { id: 11, qty: '300', name: 'g de frutas', bought: true },
       ] },
-      { recipeId: null, title: null, img: null, items: [{ id: 12, qty: '', name: 'papel toalha', bought: false }] },
     ],
   };
 
   it('summarises what is missing and ticks items off', async () => {
     const calls = mockApi({ 'GET shopping': groups, 'PATCH shopping/items/10': { id: 10, bought: true } });
     renderApp(<Shopping />);
-    expect(await screen.findByText('2 itens faltando')).toBeInTheDocument();
+    expect(await screen.findByText('1 item faltando')).toBeInTheDocument();
     const summaryList = document.querySelector('.note ul');
     expect(within(summaryList).getByText('1 xícara de leite')).toBeInTheDocument();
     expect(within(summaryList).queryByText(/frutas/)).toBeNull();
     await userEvent.click(screen.getByLabelText(/xícara de leite/));
-    expect(await screen.findByText('1 item faltando')).toBeInTheDocument();
+    expect(await screen.findByText('0 itens faltando')).toBeInTheDocument();
     expect(calls.find((c) => c.method === 'PATCH').body).toEqual({ bought: true });
   });
 
@@ -282,7 +281,7 @@ describe('Shopping', () => {
     mockApi({ 'GET shopping': groups }, { admin: false });
     renderApp(<Shopping />);
     expect(await screen.findByLabelText(/xícara de leite/)).toBeDisabled();
-    expect(screen.queryByLabelText('Adicionar item')).toBeNull();
+    expect(screen.queryByPlaceholderText('Adicionar outro item')).toBeNull();
   });
 });
 

@@ -3,7 +3,7 @@ import { exactQty, fmtQty, lineText, scaleQty } from './format';
 
 describe('fmtQty', () => {
   it.each([
-    [3, '3'], [1.5, '1 ½'], [0.5, '½'], [0.25, '¼'], [0.75, '¾'], [2.95, '3'], [0.02, '¼'], [null, ''],
+    [3, '3'], [1.5, '1 ½'], [0.5, '½'], [0.25, '¼'], [0.75, '¾'], [3.667, '3 ⅔'], [0.333, '⅓'], [2.95, '3'], [0.02, '¼'], [null, ''],
   ])('%s -> %s', (q, out) => expect(fmtQty(q)).toBe(out));
 });
 
@@ -22,7 +22,8 @@ describe('scaleQty', () => {
 describe('exactQty / lineText', () => {
   it('round-trips quantities without loss', () => {
     expect(exactQty(1.5)).toBe('1 ½');
-    expect(exactQty(0.333)).toBe('0,333');
+    expect(exactQty(0.333)).toBe('⅓');
+    expect(exactQty(0.37)).toBe('0,37');
     expect(exactQty(2)).toBe('2');
     expect(lineText({ q: 0.5, t: 'xícara de óleo' })).toBe('½ xícara de óleo');
     expect(lineText({ q: null, t: 'sal a gosto' })).toBe('sal a gosto');

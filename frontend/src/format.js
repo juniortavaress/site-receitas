@@ -1,14 +1,17 @@
-const FRACTIONS = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
+const FRACTIONS = { 0.25: '¼', 0.5: '½', 0.75: '¾', 0.333: '⅓', 0.667: '⅔' };
+export const FRACTION_PARTS = { '¼': [1, 4], '½': [1, 2], '¾': [3, 4], '⅓': [1, 3], '⅔': [2, 3] };
 
-/** Friendly display of a (scaled) quantity: 1.5 -> "1 ½". */
+/** Friendly display of a (scaled) quantity: 1.5 -> "1 ½", 3.667 -> "3 ⅔". */
 export function fmtQty(q) {
   if (q == null) return '';
   const whole = Math.floor(q + 0.01);
   const rest = q - whole;
   let frac = '';
-  if (rest > 0.1 && rest < 0.4) frac = '¼';
+  if (rest > 0.1 && rest < 0.29) frac = '¼';
+  else if (rest >= 0.29 && rest < 0.4) frac = '⅓';
   else if (rest >= 0.4 && rest < 0.6) frac = '½';
-  else if (rest >= 0.6 && rest < 0.9) frac = '¾';
+  else if (rest >= 0.6 && rest < 0.7) frac = '⅔';
+  else if (rest >= 0.7 && rest < 0.9) frac = '¾';
   const w = rest >= 0.9 ? whole + 1 : whole;
   if (w === 0) return frac || '¼';
   return frac ? `${w} ${frac}` : String(w);

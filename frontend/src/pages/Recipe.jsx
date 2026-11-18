@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import Layout from '../components/Layout';
 import { CartIcon, HeartIcon } from '../components/Icons';
-import { Loading, Polaroid, useDeleteRecipe, useToggleFavorite } from '../components/bits';
+import { Loading, Polaroid, Qty, useDeleteRecipe, useToggleFavorite } from '../components/bits';
 import { useAuth, useToast } from '../context';
 import { NUTRITION, scaleQty } from '../format';
 import { useData } from '../store';
@@ -117,7 +117,7 @@ function RecipeView({ r }) {
                 {s.items.map((i) => (
                   <label key={i.key} className={`check ${have[i.key] ? 'done' : ''}`}>
                     <input type="checkbox" checked={!!have[i.key]} onChange={() => toggleHave(i.key)} />
-                    <span><strong>{i.qty}</strong> {i.name}</span>
+                    <span><Qty value={i.qty} /> {i.name}</span>
                   </label>
                 ))}
               </div>

@@ -205,11 +205,11 @@ describe('Recipe', () => {
   it('scales ingredients with the servings stepper', async () => {
     mockApi(routes);
     renderApp(<Recipe />, { path: '/receitas/1', route: '/receitas/:id' });
-    expect(await screen.findByText('1 ½', { selector: 'strong' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('1 1/2')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Menos fatias' }));
     expect(screen.getByText('8 fatias')).toBeInTheDocument();
-    expect(screen.getByText('1 ¼', { selector: 'strong' })).toBeInTheDocument();
-    expect(screen.getByText('240', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getByLabelText('1 1/4')).toBeInTheDocument();
+    expect(screen.getByLabelText('240')).toBeInTheDocument();
   });
 
   it('sends only missing, scaled items to the shopping list', async () => {

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth, useToast } from '../context';
+import { FRACTION_PARTS } from '../format';
 import { forget, refresh, setData, setWhere } from '../store';
 import { HeartIcon, PencilIcon, TrashIcon } from './Icons';
 
@@ -114,4 +115,24 @@ export function RecipeCard({ recipe, onlyFavs }) {
 export function Loading({ error, empty }) {
   if (error) return <p className="state">Não foi possível carregar. Verifique a conexão e recarregue a página.</p>;
   return <p className="state">{empty || 'Carregando…'}</p>;
+}
+
+/** A quantity like "1 ½" with the fraction drawn small, numerator over denominator. */
+export function Qty({ value }) {
+  if (!value) return null;
+  const label = value.replace(/[¼½¾⅓⅔]/g, (f) => ` ${FRACTION_PARTS[f].join('/')}`).replace(/\s+/g, ' ').trim();
+  return (
+    <strong className="qty" aria-label={label}>
+      {value.split(/([¼½¾⅓⅔])/).map((part, i) =>
+        FRACTION_PARTS[part] ? (
+          <span className="frac" key={i} aria-hidden="true">
+            <span>{FRACTION_PARTS[part][0]}</span>
+            <span>{FRACTION_PARTS[part][1]}</span>
+          </span>
+        ) : (
+          <span key={i} aria-hidden="true">{part}</span>
+        ),
+      )}
+    </strong>
+  );
 }

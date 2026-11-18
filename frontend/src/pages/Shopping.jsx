@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import Layout, { Hero } from '../components/Layout';
 import { CloseIcon, CopyIcon, ShareIcon } from '../components/Icons';
-import { Loading, Photo } from '../components/bits';
+import { Loading, Photo, Qty } from '../components/bits';
 import { useAuth, useToast } from '../context';
 import { refresh, setData, useData } from '../store';
 
@@ -86,7 +86,7 @@ export default function Shopping() {
               {g.items.map((i) => (
                 <label key={i.id} className={`check center ${i.bought ? 'done' : ''}`}>
                   <input type="checkbox" checked={i.bought} disabled={!admin} onChange={() => toggle(i)} />
-                  <span><strong>{i.qty}</strong> {i.name}</span>
+                  <span><Qty value={i.qty} /> {i.name}</span>
                   {admin && !g.recipeId && (
                     <button type="button" className="round small" aria-label={`Remover ${i.name}`} onClick={(e) => { e.preventDefault(); removeItem(i); }}>
                       <CloseIcon />

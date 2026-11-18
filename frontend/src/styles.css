@@ -178,7 +178,10 @@ img { max-width: 100%; }
 .check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--board); flex: none; }
 .check.center input { margin: 0; }
 .check span { flex: 1; min-width: 0; }
-.check strong { font-weight: 600; }
+.check strong, .qty { font-weight: 600; }
+.frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; font-size: 0.62em; line-height: 1.05; margin: 0 0.12em 0 0.08em; }
+.frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 0.18em 0.04em; }
+.frac > span:last-child { padding-top: 0.04em; }
 .check.done span { color: #8A7A69; text-decoration: line-through; }
 .add-list { margin-top: 20px; background: none; border: 0; color: var(--rust); font-weight: 600; font-size: 16px; display: inline-flex; align-items: center; gap: 8px; padding: 10px 0; text-align: left; }
 .nutri { margin: 0; }

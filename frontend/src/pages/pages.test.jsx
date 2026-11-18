@@ -498,21 +498,65 @@ describe('RecipeForm', () => {
     expect(calls.some((c) => c.path.includes('/image'))).toBe(false);
   });
 
-  it('the photo has two hover actions: replace it (upload) and adjust the crop (pencil)', async () => {
+  it('the photo has hover actions: replace it (upload), adjust the crop (pencil) and delete it (trash)', async () => {
     const saved = detail({ img: '/uploads/a.webp', imgOriginal: '/uploads/a-o.webp', crop: { x: 0, y: 0, w: 1 } });
     mockApi({ 'GET categories': cats, 'GET recipes/1': saved });
     renderApp(<RecipeForm />, { path: '/receitas/1/editar', route: '/receitas/:id/editar' });
     const area = (await screen.findByRole('button', { name: 'Ajustar recorte da foto' })).closest('.drop-actions');
     expect(within(area).getByLabelText('Trocar foto')).toHaveAttribute('for', 'foto');
     expect(within(area).getByRole('button', { name: 'Ajustar recorte da foto' })).toBeInTheDocument();
+    expect(within(area).getByRole('button', { name: 'Apagar foto' })).toBeInTheDocument();
     expect(screen.queryByText('Adicionar foto')).toBeNull(); // the big add-photo prompt is only for empty recipes
   });
 
-  it('an old photo without a stored original can only be replaced, not adjusted', async () => {
-    mockApi({ 'GET categories': cats, 'GET recipes/1': detail({ img: '/uploads/old.webp', imgOriginal: null, crop: null }) });
+  it('an older photo without a stored original can still be adjusted and sends the new crop', async () => {
+    const saved = detail({ img: '/uploads/old.webp', imgOriginal: null, crop: null });
+    const calls = mockApi({
+      'GET categories': cats, 'GET recipes/1': saved, 'PUT recipes/1': saved, 'PUT recipes/1/image/crop': {}, 'GET recipes': [],
+    });
     renderApp(<RecipeForm />, { path: '/receitas/1/editar', route: '/receitas/:id/editar' });
     expect(await screen.findByAltText('Foto atual')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ajustar recorte da foto' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Usar este recorte' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar receita' }));
+    await screen.findByText('página da receita');
+    const put = calls.find((c) => c.method === 'PUT' && c.path === 'recipes/1/image/crop');
+    expect(Object.keys(put.body).sort()).toEqual(['w', 'x', 'y']);
+    expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/image'))).toBe(false);
+  });
+
+  it('deletes the saved photo after confirming', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const saved = detail({ img: '/uploads/a.webp', imgOriginal: '/uploads/a-o.webp', crop: { x: 0, y: 0, w: 1 } });
+    const calls = mockApi({ 'GET categories': cats, 'GET recipes/1': saved, 'DELETE recipes/1/image': null, 'GET recipes': [] });
+    renderApp(<RecipeForm />, { path: '/receitas/1/editar', route: '/receitas/:id/editar' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Apagar foto' }));
+    expect(await screen.findByText('Adicionar foto')).toBeInTheDocument(); // back to the empty prompt
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === 'recipes/1/image')).toBe(true);
     expect(screen.queryByRole('button', { name: 'Ajustar recorte da foto' })).toBeNull();
+  });
+
+  it('keeps the photo when the delete confirmation is declined', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const saved = detail({ img: '/uploads/a.webp', imgOriginal: '/uploads/a-o.webp', crop: { x: 0, y: 0, w: 1 } });
+    const calls = mockApi({ 'GET categories': cats, 'GET recipes/1': saved });
+    renderApp(<RecipeForm />, { path: '/receitas/1/editar', route: '/receitas/:id/editar' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Apagar foto' }));
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+    expect(screen.queryByText('Adicionar foto')).toBeNull();
+  });
+
+  it('a new picture that is not saved yet is simply discarded, without calling the server', async () => {
+    const calls = mockApi({ 'GET categories': cats, 'GET recipes/1': detail({ img: '/uploads/a.webp', imgOriginal: '/uploads/a-o.webp', crop: { x: 0, y: 0, w: 0.5 } }) });
+    URL.createObjectURL = () => 'blob:preview';
+    URL.revokeObjectURL = () => {};
+    renderApp(<RecipeForm />, { path: '/receitas/1/editar', route: '/receitas/:id/editar' });
+    await screen.findByRole('button', { name: 'Apagar foto' });
+    fireEvent.change(document.getElementById('foto'), { target: { files: [new File(['x'], 'n.png', { type: 'image/png' })] } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Usar este recorte' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Descartar a foto nova' }));
+    expect(screen.getByRole('button', { name: 'Apagar foto' })).toBeInTheDocument(); // the saved photo is back
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
   });
 
   it('edits an existing recipe using lossless ingredient text', async () => {

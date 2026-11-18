@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import Layout, { Hero } from '../components/Layout';
-import { CameraIcon, PencilIcon, UploadIcon } from '../components/Icons';
+import { CameraIcon, PencilIcon, TrashIcon, UploadIcon } from '../components/Icons';
 import { Loading } from '../components/bits';
 import CroppedPreview from '../components/CroppedPreview';
 import PhotoCropper from '../components/PhotoCropper';
@@ -64,6 +64,7 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
   const [fileUrl, setFileUrl] = useState(null); // blob: URL to show it
   const [crop, setCrop] = useState(currentCrop || null);
   const [cropDirty, setCropDirty] = useState(false); // crop of the already-saved photo was changed
+  const [removed, setRemoved] = useState(false); // the saved photo was deleted from this screen
   const [cropping, setCropping] = useState(null); // { source, initial, fresh } while the dialog is open
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -85,9 +86,12 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
     setCropping({ source: picked, initial: null, fresh: picked });
   }
 
-  const photoUrl = fileUrl || currentOriginal; // the whole picture we can crop from
-  const canAdjust = !!photoUrl && !!crop;
-  const hasPhoto = canAdjust || !!currentImg;
+  // The picture the crop is drawn on: a newly picked one, the stored original, or (older photos that
+  // have no original) the picture that is already saved.
+  const savedImg = removed ? null : currentImg;
+  const photoUrl = fileUrl || (removed ? null : currentOriginal) || savedImg;
+  const hasPhoto = !!photoUrl;
+  const showCrop = !!crop && (!!fileUrl || (!removed && !!currentOriginal) || cropDirty);
 
   async function cropChosen(chosen, img) {
     const dialog = cropping;
@@ -104,6 +108,26 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
       }
     } else if (!file) {
       setCropDirty(true); // the saved photo is kept; only its crop changes
+    }
+  }
+
+  async function deletePhoto() {
+    if (file) { // a new picture that was not saved yet: just drop it and go back to what is saved
+      setFile(null);
+      setFileUrl(null);
+      setCrop(removed ? null : currentCrop || null);
+      setCropDirty(false);
+      return;
+    }
+    if (!window.confirm('Apagar a foto desta receita?')) return;
+    try {
+      await api.del(`recipes/${id}/image`);
+      setRemoved(true);
+      setCrop(null);
+      setCropDirty(false);
+      await refresh((k) => k.startsWith('recipes') || k === 'categories');
+    } catch {
+      toast('Não foi possível apagar a foto.');
     }
   }
 
@@ -192,14 +216,18 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
             onDrop={(e) => { e.preventDefault(); pickFile(e.dataTransfer.files[0]); }}>
             {hasPhoto ? (
               <div className="drop has">
-                {canAdjust ? <CroppedPreview src={photoUrl} crop={crop} alt="Pré-visualização da foto" />
-                  : <img src={currentImg} alt="Foto atual" />}
+                {showCrop ? <CroppedPreview src={photoUrl} crop={crop} alt="Pré-visualização da foto" />
+                  : <img src={photoUrl} alt="Foto atual" />}
                 <div className="drop-actions">
                   <label htmlFor="foto" className="icon-btn" title="Trocar foto" aria-label="Trocar foto"><UploadIcon /></label>
-                  {canAdjust && (
-                    <button type="button" className="icon-btn" title="Ajustar recorte" aria-label="Ajustar recorte da foto"
-                      onClick={() => setCropping({ source: photoUrl, initial: crop, fresh: null })}>
-                      <PencilIcon />
+                  <button type="button" className="icon-btn" title="Ajustar recorte" aria-label="Ajustar recorte da foto"
+                    onClick={() => setCropping({ source: photoUrl, initial: crop, fresh: null })}>
+                    <PencilIcon />
+                  </button>
+                  {(id || file) && (
+                    <button type="button" className="icon-btn" aria-label={file ? 'Descartar a foto nova' : 'Apagar foto'}
+                      title={file ? 'Descartar a foto nova' : 'Apagar foto'} onClick={deletePhoto}>
+                      <TrashIcon />
                     </button>
                   )}
                 </div>

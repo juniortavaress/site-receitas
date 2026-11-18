@@ -31,7 +31,9 @@ export default function Home() {
   const local = q && all.data ? all.data.filter((r) => plain(r.name).includes(plain(q))) : undefined;
   const source = q ? found.data || lastFound.current || local : all.data;
   const shown = (source || []).filter((r) => !cat || r.cat === cat);
-  const featured = base.length ? base[dayIndex() % base.length] : null;
+  // The cover is a photo: only recipes that have one can be "Receita do dia".
+  const withPhoto = base.filter((r) => r.img);
+  const featured = withPhoto.length ? withPhoto[dayIndex() % withPhoto.length] : null;
 
   const hero = (
     <section className="wrap hero">

@@ -64,6 +64,29 @@ describe('Home', () => {
     await waitFor(() => expect(document.querySelectorAll('.card')).toHaveLength(1));
   });
 
+  it('only recipes with a photo can be the recipe of the day on the cover', async () => {
+    const mixed = [
+      summary({ id: 1, name: 'Sem foto A', img: null }),
+      summary({ id: 2, name: 'Com foto', img: '/uploads/a-t.webp' }),
+      summary({ id: 3, name: 'Sem foto B', img: null }),
+    ];
+    mockApi({ 'GET recipes': mixed, 'GET categories': cats });
+    renderApp(<Home />);
+    await screen.findAllByText('Com foto');
+    const cover = document.querySelector('.hero');
+    expect(within(cover).getByRole('heading', { level: 1 })).toHaveTextContent('Com foto'); // the only one with a photo
+    expect(within(cover).queryByText(/Sem foto/)).toBeNull();
+  });
+
+  it('shows no recipe of the day when no recipe has a photo yet', async () => {
+    mockApi({ 'GET recipes': [summary({ img: null })], 'GET categories': cats });
+    renderApp(<Home />);
+    await screen.findAllByText('Bolo');
+    const cover = document.querySelector('.hero');
+    expect(within(cover).queryByText('Receita do dia')).toBeNull();
+    expect(within(cover).getByRole('heading', { level: 1 })).toHaveTextContent('Minhas receitas');
+  });
+
   it('shows an empty state with a create link for the owner', async () => {
     mockApi({ 'GET recipes': [], 'GET categories': cats });
     renderApp(<Home />);

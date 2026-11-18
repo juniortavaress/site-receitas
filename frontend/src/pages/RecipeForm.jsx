@@ -4,6 +4,7 @@ import { api } from '../api';
 import Layout, { Hero } from '../components/Layout';
 import { CameraIcon } from '../components/Icons';
 import { Loading } from '../components/bits';
+import PhotoCropper from '../components/PhotoCropper';
 import { useToast } from '../context';
 import { NUTRITION, lineText } from '../format';
 import { forget, refresh, useData } from '../store';
@@ -53,7 +54,9 @@ function Form({ id, initial, currentImg }) {
   const toast = useToast();
   const cats = useData('categories');
   const [f, setF] = useState(initial);
-  const [file, setFile] = useState(null);
+  const [file, setFile] = useState(null); // the cropped photo that will be uploaded
+  const [original, setOriginal] = useState(null); // what the user picked, kept so the crop can be redone
+  const [cropping, setCropping] = useState(null); // file currently open in the crop dialog
   const [preview, setPreview] = useState(currentImg || null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -72,8 +75,15 @@ function Form({ id, initial, currentImg }) {
 
   function pickFile(picked) {
     if (!picked || !picked.type.startsWith('image/')) return;
-    setFile(picked);
-    setPreview(URL.createObjectURL(picked));
+    setCropping(picked);
+  }
+
+  function useCropped(blob) {
+    const cropped = new File([blob], 'foto.jpg', { type: 'image/jpeg' });
+    setOriginal(cropping);
+    setFile(cropped);
+    setPreview(URL.createObjectURL(cropped));
+    setCropping(null);
   }
 
   const setSection = (si, patch) =>
@@ -150,6 +160,7 @@ function Form({ id, initial, currentImg }) {
 
   return (
     <Layout hero={hero}>
+      {cropping && <PhotoCropper file={cropping} onCancel={() => setCropping(null)} onConfirm={useCropped} />}
       <form className="wrap page form" onSubmit={submit} noValidate>
         <div className="form-side">
           <label htmlFor="foto" className={`drop ${preview ? 'has' : ''}`}
@@ -162,8 +173,14 @@ function Form({ id, initial, currentImg }) {
                 <span>Clique ou arraste a imagem aqui</span>
               </>
             )}
-            <input id="foto" type="file" accept="image/*" className="sr-only" onChange={(e) => pickFile(e.target.files[0])} />
+            <input id="foto" type="file" accept="image/*" className="sr-only"
+              onChange={(e) => { pickFile(e.target.files[0]); e.target.value = ''; }} />
           </label>
+          {original && (
+            <button type="button" className="text-btn crop-redo" onClick={() => setCropping(original)}>
+              Ajustar recorte da foto
+            </button>
+          )}
           <div className="field">
             <label htmlFor="categoria">Categoria</label>
             <select id="categoria" className="input" value={category} onChange={(e) => set({ category: e.target.value })}>

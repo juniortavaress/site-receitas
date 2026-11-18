@@ -2,6 +2,12 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { detail, mockApi, renderApp, summary } from '../test/helpers';
+vi.mock('../lib/crop', async (importOriginal) => ({
+  ...(await importOriginal()),
+  loadImage: vi.fn(async () => ({ naturalWidth: 2000, naturalHeight: 1500, src: 'blob:photo' })),
+  cropToBlob: vi.fn(async () => new Blob(['jpeg'], { type: 'image/jpeg' })),
+}));
+
 import Categories from './Categories';
 import Favorites from './Favorites';
 import Home from './Home';
@@ -328,7 +334,7 @@ describe('RecipeForm', () => {
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 
-  it('uploads the chosen photo after saving', async () => {
+  it('opens the crop dialog for a chosen photo and uploads the cropped result after saving', async () => {
     const calls = mockApi({
       'GET categories': cats, 'POST recipes': { ...detail(), id: 7 },
       'POST recipes/7/image': { img: '/uploads/x.webp' }, 'GET recipes': [], 'GET recipes/7': detail(),
@@ -341,11 +347,31 @@ describe('RecipeForm', () => {
     fireEvent.change(document.getElementById('foto'), {
       target: { files: [new File(['x'], 'p.png', { type: 'image/png' })] },
     });
+    // nothing is uploaded until the user adjusts and confirms the crop
+    const dialog = await screen.findByRole('dialog', { name: 'Ajustar a foto' });
+    expect(calls.some((c) => c.path === 'recipes/7/image')).toBe(false);
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Usar esta foto' })).toBeEnabled());
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Usar esta foto' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Ajustar recorte da foto' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Salvar receita' }));
     await screen.findByText('página da receita');
     const upload = calls.find((c) => c.path === 'recipes/7/image');
     expect(upload.body).toBeInstanceOf(FormData);
-    expect(upload.body.get('image').name).toBe('p.png');
+    expect(upload.body.get('image').name).toBe('foto.jpg');
+    expect(upload.body.get('image').type).toBe('image/jpeg');
+  });
+
+  it('cancelling the crop dialog keeps the form without a photo', async () => {
+    mockApi({ 'GET categories': cats });
+    renderApp(<RecipeForm />, { path: '/receitas/nova', route: '/receitas/nova' });
+    await screen.findByRole('option', { name: 'Doces' });
+    fireEvent.change(document.getElementById('foto'), {
+      target: { files: [new File(['x'], 'p.png', { type: 'image/png' })] },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ajustar recorte da foto' })).toBeNull();
   });
 
   it('edits an existing recipe using lossless ingredient text', async () => {

@@ -1,0 +1,91 @@
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import Layout from '../components/Layout';
+import { Loading, Polaroid, RecipeCard } from '../components/bits';
+import { SearchIcon } from '../components/Icons';
+import { useAuth } from '../context';
+import { dayIndex } from '../format';
+import { useData } from '../store';
+
+export default function Home() {
+  const { admin } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const cat = params.get('c') || '';
+  const [text, setText] = useState('');
+  const [q, setQ] = useState('');
+
+  useEffect(() => {
+    const t = setTimeout(() => setQ(text.trim()), 250);
+    return () => clearTimeout(t);
+  }, [text]);
+
+  const all = useData('recipes');
+  const found = useData(q ? `recipes?q=${encodeURIComponent(q)}` : null);
+  const cats = useData('categories');
+
+  const base = all.data || [];
+  const source = q ? found.data : all.data;
+  const shown = (source || []).filter((r) => !cat || r.cat === cat);
+  const featured = base.length ? base[dayIndex() % base.length] : null;
+
+  const hero = (
+    <section className="wrap hero">
+      <div className="hero-text">
+        {featured && (
+          <div className="hero-feature">
+            <p className="kicker">Receita do dia</p>
+            <h1 className="title big">{featured.name}</h1>
+            <p className="hero-meta">
+              {[featured.catName, featured.time, featured.serves].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+        )}
+        {!featured && !all.loading && <h1 className="title big">Minhas receitas</h1>}
+        <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); setQ(text.trim()); }}>
+          <label htmlFor="busca" className="search-label">O que vamos fazer hoje?</label>
+          <div className="search-box">
+            <SearchIcon />
+            <input id="busca" type="search" placeholder="Buscar por nome ou ingrediente" value={text}
+              onChange={(e) => setText(e.target.value)} />
+            <button type="submit">Buscar</button>
+          </div>
+        </form>
+      </div>
+      {featured && (
+        <div className="hero-photo">
+          <Polaroid to={`/receitas/${featured.id}`} src={featured.img} alt={featured.name} />
+        </div>
+      )}
+    </section>
+  );
+
+  const loading = q ? found.loading : all.loading;
+  return (
+    <Layout hero={hero}>
+      <section className="wrap page">
+        <div className="section-head">
+          <h2 className="h2">{q ? `Resultados para “${q}”` : 'Minhas receitas'}</h2>
+          <div className="chips">
+            <button type="button" className={!cat ? 'on' : ''} onClick={() => setParams({})}>Todas</button>
+            {(cats.data || []).map((c) => (
+              <button type="button" key={c.slug} className={cat === c.slug ? 'on' : ''}
+                onClick={() => setParams({ c: c.slug })}>{c.name}</button>
+            ))}
+          </div>
+        </div>
+        {loading || (all.error && !all.data) ? (
+          <Loading error={all.error && !all.data} />
+        ) : shown.length ? (
+          <div className="grid">
+            {shown.map((r) => <RecipeCard key={r.id} recipe={r} />)}
+          </div>
+        ) : (
+          <p className="state">
+            {q || cat ? 'Nenhuma receita encontrada.' : 'Ainda não há receitas. '}
+            {!q && !cat && admin && <Link to="/receitas/nova">Criar a primeira</Link>}
+          </p>
+        )}
+      </section>
+    </Layout>
+  );
+}

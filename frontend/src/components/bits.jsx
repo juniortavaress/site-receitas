@@ -1,0 +1,86 @@
+import { Link } from 'react-router-dom';
+import { api } from '../api';
+import { useAuth, useToast } from '../context';
+import { setData, setWhere } from '../store';
+import { HeartIcon } from './Icons';
+
+export function Photo({ src, alt = '', className = '', ...rest }) {
+  if (!src) {
+    return (
+      <div className={`ph ${className}`} role="img" aria-label={alt || 'sem foto'}>
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 12h18a0 0 0 0 1 0 0 9 7 0 0 1-9 7 9 7 0 0 1-9-7z" /><path d="M8 8c0-2 2-2 2-4M13 8c0-2 2-2 2-4" />
+        </svg>
+      </div>
+    );
+  }
+  return <img className={className} src={src} alt={alt} decoding="async" {...rest} />;
+}
+
+export function Polaroid({ src, alt, to, tilt = -1.5, className = '' }) {
+  const inner = (
+    <>
+      <Photo src={src} alt={alt} className="polaroid-img" />
+      <p className="polaroid-cap">{alt}</p>
+    </>
+  );
+  const style = { '--tilt': `${tilt}deg` };
+  return to ? (
+    <Link to={to} className={`polaroid ${className}`} style={style}>{inner}</Link>
+  ) : (
+    <div className={`polaroid ${className}`} style={style}>{inner}</div>
+  );
+}
+
+/** Optimistic favourite toggle shared by the home, favourites and recipe pages. */
+export function useToggleFavorite() {
+  const toast = useToast();
+  return async (id, fav) => {
+    const apply = (value) => {
+      setWhere((k) => k === 'recipes' || k.startsWith('recipes?'), (list) =>
+        list.map((r) => (r.id === id ? { ...r, fav: value } : r)));
+      setData(`recipes/${id}`, (r) => ({ ...r, fav: value }));
+    };
+    apply(fav);
+    try {
+      await api.put(`recipes/${id}/favorite`, { fav });
+    } catch (e) {
+      apply(!fav);
+      toast(e.status === 401 ? 'Entre para favoritar receitas.' : 'Não foi possível salvar. Tente de novo.');
+    }
+  };
+}
+
+export function FavButton({ recipe, className = '' }) {
+  const { admin } = useAuth();
+  const toggle = useToggleFavorite();
+  if (!admin) return recipe.fav ? <span className={`fav-btn static ${className}`} aria-label="Favorita"><HeartIcon filled /></span> : null;
+  const label = recipe.fav ? 'Tirar das favoritas' : 'Marcar como favorita';
+  return (
+    <button type="button" className={`fav-btn ${className}`} aria-label={label} aria-pressed={recipe.fav} title={label}
+      onClick={() => toggle(recipe.id, !recipe.fav)}>
+      <HeartIcon filled={recipe.fav} />
+    </button>
+  );
+}
+
+export function RecipeCard({ recipe, onlyFavs }) {
+  return (
+    <div className="card">
+      <Link to={`/receitas/${recipe.id}`} className="card-link">
+        <Photo src={recipe.img} alt={recipe.name} className="card-img" loading="lazy" />
+        <span className="card-text">
+          <span className="cat-label">{recipe.catName.toLowerCase()}</span>
+          <span className="card-title">{recipe.name}</span>
+          <span className="card-meta">{[recipe.time, recipe.serves].filter(Boolean).join(' · ')}</span>
+        </span>
+      </Link>
+      <FavButton recipe={recipe} className={onlyFavs ? 'is-on' : ''} />
+    </div>
+  );
+}
+
+export function Loading({ error, empty }) {
+  if (error) return <p className="state">Não foi possível carregar. Verifique a conexão e recarregue a página.</p>;
+  return <p className="state">{empty || 'Carregando…'}</p>;
+}

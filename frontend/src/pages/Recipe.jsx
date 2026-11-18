@@ -1,0 +1,163 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { api } from '../api';
+import Layout from '../components/Layout';
+import { CartIcon, HeartIcon } from '../components/Icons';
+import { Loading, Polaroid, useToggleFavorite } from '../components/bits';
+import { useAuth, useToast } from '../context';
+import { NUTRITION, scaleQty } from '../format';
+import { useData } from '../store';
+
+function useHave(id) {
+  const key = `have:${id}`;
+  const [have, setHave] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; }
+  });
+  const toggle = (k) => setHave((prev) => {
+    const next = { ...prev, [k]: !prev[k] };
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* storage unavailable */ }
+    return next;
+  });
+  return [have, toggle];
+}
+
+export default function Recipe() {
+  const { id } = useParams();
+  const { data: r, error, loading } = useData(`recipes/${id}`);
+  if (loading) return <Layout><Loading /></Layout>;
+  if (!r) {
+    return (
+      <Layout>
+        <div className="wrap page">
+          <Loading error={error && error.status !== 404} empty="Receita não encontrada." />
+          <Link to="/">← Voltar para receitas</Link>
+        </div>
+      </Layout>
+    );
+  }
+  return <RecipeView key={r.id} r={r} />;
+}
+
+function RecipeView({ r }) {
+  const { admin } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const toggleFav = useToggleFavorite();
+  const [serves, setServes] = useState(r.servesN);
+  const [have, toggleHave] = useHave(r.id);
+  const [adding, setAdding] = useState(false);
+
+  const step = r.servesN >= 8 ? 2 : 1;
+  const k = serves / r.servesN;
+  const sections = r.sections.map((s, si) => ({
+    title: s.title,
+    items: s.items.map((it, ii) => ({
+      key: `${si}-${ii}`,
+      qty: scaleQty(it.q, k),
+      name: it.t,
+    })),
+  }));
+  const missing = sections.flatMap((s) => s.items).filter((i) => !have[i.key]);
+
+  async function addToList() {
+    setAdding(true);
+    try {
+      await api.put(`shopping/recipes/${r.id}`, { items: missing.map((i) => ({ qty: i.qty, name: i.name })) });
+      navigate('/lista');
+    } catch {
+      toast('Não foi possível adicionar à lista.');
+      setAdding(false);
+    }
+  }
+
+  const hero = (
+    <section className="wrap hero hero-recipe">
+      <div className="hero-text">
+        <Link to="/" className="back">← Voltar para receitas</Link>
+        <p className="kicker">{r.catName.toLowerCase()}</p>
+        <h1 className="title big">{r.name}</h1>
+        <div className="stats">
+          {r.time && <span><b>{r.time}</b>preparo</span>}
+          <span><b>{r.servesN}</b>{r.servesUnit}</span>
+          <span><b>{r.difficulty}</b>dificuldade</span>
+        </div>
+        {admin && (
+          <div className="actions">
+            <button type="button" className={`pill ${r.fav ? 'gold' : ''}`} onClick={() => toggleFav(r.id, !r.fav)}>
+              <HeartIcon filled={false} size={18} width={2} />
+              {r.fav ? 'Favorita' : 'Favoritar'}
+            </button>
+            <Link to={`/receitas/${r.id}/editar`} className="pill">Editar</Link>
+          </div>
+        )}
+      </div>
+      <div className="hero-photo">
+        <Polaroid src={r.img} alt={r.name} tilt={1.5} />
+      </div>
+    </section>
+  );
+
+  return (
+    <Layout hero={hero}>
+      <section className="wrap page recipe-body">
+        <aside className="side">
+          <div className="panel">
+            <div className="panel-head">
+              <h2 className="h2 sm">Ingredientes</h2>
+              <div className="stepper">
+                <button type="button" aria-label={`Menos ${r.servesUnit}`} onClick={() => setServes((s) => Math.max(1, s - step))}>−</button>
+                <span>{serves} {r.servesUnit}</span>
+                <button type="button" aria-label={`Mais ${r.servesUnit}`} onClick={() => setServes((s) => Math.min(Math.max(40, r.servesN * 4), s + step))}>+</button>
+              </div>
+            </div>
+            <p className="hint">Marque o que você já tem em casa.</p>
+            {sections.map((s, si) => (
+              <div key={si}>
+                {s.title && <p className="group-title">{s.title}</p>}
+                {s.items.map((i) => (
+                  <label key={i.key} className={`check ${have[i.key] ? 'done' : ''}`}>
+                    <input type="checkbox" checked={!!have[i.key]} onChange={() => toggleHave(i.key)} />
+                    <span><strong>{i.qty}</strong> {i.name}</span>
+                  </label>
+                ))}
+              </div>
+            ))}
+            {admin && missing.length > 0 && (
+              <button type="button" className="add-list" onClick={addToList} disabled={adding}>
+                <CartIcon size={18} />
+                Adicionar {missing.length} {missing.length === 1 ? 'item' : 'itens'} à lista de compras
+              </button>
+            )}
+          </div>
+          {r.nutrition && (
+            <div className="panel">
+              <div className="panel-head tight">
+                <h2 className="h2 xs">Tabela nutricional</h2>
+                {r.nutrition.serving && <span className="hint inline">por {r.nutrition.serving}</span>}
+              </div>
+              <dl className="nutri">
+                {NUTRITION.filter((n) => r.nutrition.values[n.key]).map((n) => (
+                  <div key={n.key}>
+                    <dt>{n.label}</dt>
+                    <dd>{r.nutrition.values[n.key]} {n.unit}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
+        </aside>
+        <div className="steps">
+          <h2 className="h2">Modo de preparo</h2>
+          <ol>
+            {r.steps.map((s, i) => (
+              <li key={i}>
+                <span className="num">{i + 1}</span>
+                <p>{s}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+    </Layout>
+  );
+}

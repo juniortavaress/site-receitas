@@ -1,0 +1,272 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { api } from '../api';
+import Layout, { Hero } from '../components/Layout';
+import { CameraIcon } from '../components/Icons';
+import { Loading } from '../components/bits';
+import { useToast } from '../context';
+import { NUTRITION, lineText } from '../format';
+import { refresh, useData } from '../store';
+
+/** Keep exactly one empty line at the end so there is always a place to type the next ingredient. */
+export function withTrailingBlank(values) {
+  const v = values.slice();
+  while (v.length > 1 && v[v.length - 1] === '' && v[v.length - 2] === '') v.pop();
+  if (v[v.length - 1] !== '') v.push('');
+  return v;
+}
+
+const blankSection = () => ({ title: '', values: [''] });
+
+function fromRecipe(r) {
+  return {
+    name: r.name,
+    category: r.cat,
+    time: r.time,
+    serves: `${r.servesN} ${r.servesUnit}`,
+    difficulty: r.difficulty,
+    sections: r.sections.length
+      ? r.sections.map((s) => ({ title: s.title, values: withTrailingBlank(s.items.map(lineText)) }))
+      : [blankSection()],
+    steps: r.steps.length ? r.steps : ['', ''],
+    nutOn: !!r.nutrition,
+    serving: r.nutrition?.serving || '',
+    nut: r.nutrition?.values || {},
+  };
+}
+
+const EMPTY = {
+  name: '', category: '', time: '', serves: '', difficulty: 'Fácil',
+  sections: [blankSection()], steps: ['', ''], nutOn: false, serving: '', nut: {},
+};
+
+export default function RecipeForm() {
+  const { id } = useParams();
+  const recipe = useData(id ? `recipes/${id}` : null);
+  if (id && recipe.loading) return <Layout><Loading /></Layout>;
+  if (id && !recipe.data) return <Layout><Loading empty="Receita não encontrada." /></Layout>;
+  return <Form key={id || 'new'} id={id} initial={id ? fromRecipe(recipe.data) : EMPTY} currentImg={recipe.data?.img} />;
+}
+
+function Form({ id, initial, currentImg }) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const cats = useData('categories');
+  const [f, setF] = useState(initial);
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState(currentImg || null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const focusNext = useRef(null);
+
+  const set = (patch) => setF((prev) => ({ ...prev, ...patch }));
+  const category = f.category || cats.data?.[0]?.slug || '';
+
+  useEffect(() => () => { if (file) URL.revokeObjectURL(preview); }, [file, preview]);
+  useEffect(() => {
+    if (focusNext.current) {
+      document.getElementById(focusNext.current)?.focus();
+      focusNext.current = null;
+    }
+  });
+
+  function pickFile(picked) {
+    if (!picked || !picked.type.startsWith('image/')) return;
+    setFile(picked);
+    setPreview(URL.createObjectURL(picked));
+  }
+
+  const setSection = (si, patch) =>
+    set({ sections: f.sections.map((s, i) => (i === si ? { ...s, ...patch } : s)) });
+
+  function onIngredient(si, ii, value) {
+    const values = f.sections[si].values.slice();
+    values[ii] = value;
+    setSection(si, { values: withTrailingBlank(values) });
+  }
+
+  function onEnter(e, si, ii) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const values = f.sections[si].values.slice();
+    values.splice(ii + 1, 0, '');
+    focusNext.current = `ing${si}_${ii + 1}`;
+    setSection(si, { values: withTrailingBlank(values) });
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!f.name.trim()) {
+      setError('Dê um nome à receita.');
+      document.getElementById('nome')?.focus();
+      return;
+    }
+    setBusy(true);
+    setError('');
+    const body = {
+      name: f.name,
+      category,
+      time: f.time,
+      serves: f.serves,
+      difficulty: f.difficulty,
+      sections: f.sections.map((s) => ({ title: s.title, items: s.values.filter((v) => v.trim()) })),
+      steps: f.steps,
+      nutrition: f.nutOn ? { serving: f.serving, values: f.nut } : null,
+    };
+    try {
+      const saved = id ? await api.put(`recipes/${id}`, body) : await api.post('recipes', body);
+      if (file) {
+        const form = new FormData();
+        form.append('image', file);
+        try { await api.post(`recipes/${saved.id}/image`, form); } catch { toast('Receita salva, mas a foto não pôde ser enviada.'); }
+      }
+      await refresh((k) => k === 'recipes' || k === 'categories' || k.startsWith('recipes'));
+      navigate(`/receitas/${saved.id}`);
+    } catch (err) {
+      setError(err.status === 401 ? 'Sua sessão expirou. Entre novamente.' : err.message || 'Não foi possível salvar.');
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm('Excluir esta receita? Não dá para desfazer.')) return;
+    try {
+      await api.del(`recipes/${id}`);
+      await refresh((k) => k.startsWith('recipes') || k === 'categories');
+      navigate('/');
+    } catch {
+      toast('Não foi possível excluir.');
+    }
+  }
+
+  const hero = (
+    <section className="wrap hero-simple">
+      <Link to={id ? `/receitas/${id}` : '/'} className="back">← Cancelar</Link>
+      <h1 className="title">{id ? 'Editar receita' : 'Nova receita'}</h1>
+    </section>
+  );
+
+  return (
+    <Layout hero={hero}>
+      <form className="wrap page form" onSubmit={submit} noValidate>
+        <div className="form-side">
+          <label htmlFor="foto" className={`drop ${preview ? 'has' : ''}`}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); pickFile(e.dataTransfer.files[0]); }}>
+            {preview ? <img src={preview} alt="Pré-visualização da foto" /> : (
+              <>
+                <CameraIcon />
+                <span className="drop-title">Adicionar foto</span>
+                <span>Clique ou arraste a imagem aqui</span>
+              </>
+            )}
+            <input id="foto" type="file" accept="image/*" className="sr-only" onChange={(e) => pickFile(e.target.files[0])} />
+          </label>
+          <div className="field">
+            <label htmlFor="categoria">Categoria</label>
+            <select id="categoria" className="input" value={category} onChange={(e) => set({ category: e.target.value })}>
+              {(cats.data || []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+            </select>
+          </div>
+          <div className="two">
+            <div className="field">
+              <label htmlFor="tempo">Tempo de preparo</label>
+              <input id="tempo" className="input" placeholder="ex: 40 min" value={f.time} maxLength={30} onChange={(e) => set({ time: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="porcoes">Rende</label>
+              <input id="porcoes" className="input" placeholder="ex: 4 porções" value={f.serves} maxLength={40} onChange={(e) => set({ serves: e.target.value })} />
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="dificuldade">Dificuldade</label>
+            <select id="dificuldade" className="input" value={f.difficulty} onChange={(e) => set({ difficulty: e.target.value })}>
+              <option>Fácil</option><option>Média</option><option>Difícil</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="form-main">
+          <div className="field">
+            <label htmlFor="nome">Nome da receita</label>
+            <input id="nome" className="input-name" placeholder="ex: Bolo de cenoura" value={f.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} />
+          </div>
+
+          <div className="panel">
+            <h2 className="h2 sm">Ingredientes</h2>
+            <p className="hint">Separe em partes se precisar, como massa e cobertura. Ex: “2 xícaras de farinha”.</p>
+            {f.sections.map((s, si) => (
+              <div className="sec" key={si}>
+                <label htmlFor={`parte${si}`} className="sr-only">Nome da parte {si + 1}</label>
+                <input id={`parte${si}`} className="sec-title" placeholder="Nome da parte (ex: Massa)" value={s.title} maxLength={80}
+                  onChange={(e) => setSection(si, { title: e.target.value })} />
+                {s.values.map((v, ii) => (
+                  <div className="ing" key={ii}>
+                    <span aria-hidden="true">•</span>
+                    <label htmlFor={`ing${si}_${ii}`} className="sr-only">Ingrediente {ii + 1}</label>
+                    <input id={`ing${si}_${ii}`} className="input" value={v} maxLength={500}
+                      placeholder={ii === 0 ? 'ex: 2 xícaras de farinha' : 'Próximo ingrediente'}
+                      onChange={(e) => onIngredient(si, ii, e.target.value)} onKeyDown={(e) => onEnter(e, si, ii)} />
+                  </div>
+                ))}
+              </div>
+            ))}
+            <button type="button" className="text-btn" onClick={() => set({ sections: [...f.sections, blankSection()] })}>+ Nova parte</button>
+          </div>
+
+          <div className="panel">
+            <h2 className="h2 sm">Modo de preparo</h2>
+            <p className="hint">Escreva cada passo separado.</p>
+            {f.steps.map((s, i) => (
+              <div className="step-row" key={i}>
+                <span className="num sm">{i + 1}</span>
+                <label htmlFor={`passo${i}`} className="sr-only">Passo {i + 1}</label>
+                <textarea id={`passo${i}`} rows={2} className="input" placeholder="Descreva o passo" value={s} maxLength={2000}
+                  onChange={(e) => set({ steps: f.steps.map((x, xi) => (xi === i ? e.target.value : x)) })} />
+              </div>
+            ))}
+            <button type="button" className="text-btn" onClick={() => set({ steps: [...f.steps, ''] })}>+ Adicionar passo</button>
+          </div>
+
+          <div className="panel">
+            <label className="nut-toggle">
+              <span>
+                <span className="h2 sm block">Tabela nutricional</span>
+                <span className="hint block">Opcional. Aparece na página da receita.</span>
+              </span>
+              <input type="checkbox" checked={f.nutOn} onChange={(e) => set({ nutOn: e.target.checked })} />
+            </label>
+            {f.nutOn && (
+              <>
+                <div className="field spaced">
+                  <label htmlFor="nutPorcao">Porção</label>
+                  <input id="nutPorcao" className="input" placeholder="ex: 1 fatia (80 g)" value={f.serving} maxLength={60} onChange={(e) => set({ serving: e.target.value })} />
+                </div>
+                <div className="nut-grid">
+                  {NUTRITION.map((n) => (
+                    <div className="field" key={n.key}>
+                      <label htmlFor={`nut-${n.key}`}>{n.label}</label>
+                      <div className="unit-input">
+                        <input id={`nut-${n.key}`} inputMode="decimal" placeholder="0" value={f.nut[n.key] || ''}
+                          onChange={(e) => set({ nut: { ...f.nut, [n.key]: e.target.value } })} />
+                        <span>{n.unit}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="form-actions">
+            {id && <button type="button" className="pill danger" onClick={remove}>Excluir</button>}
+            <span className="grow" />
+            <Link to={id ? `/receitas/${id}` : '/'} className="pill light">Cancelar</Link>
+            <button type="submit" className="pill dark big" disabled={busy}>{busy ? 'Salvando…' : 'Salvar receita'}</button>
+          </div>
+        </div>
+      </form>
+    </Layout>
+  );
+}

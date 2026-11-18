@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { exactQty, fmtQty, lineText, scaleQty } from './format';
+
+describe('fmtQty', () => {
+  it.each([
+    [3, '3'], [1.5, '1 ½'], [0.5, '½'], [0.25, '¼'], [0.75, '¾'], [2.95, '3'], [0.02, '¼'], [null, ''],
+  ])('%s -> %s', (q, out) => expect(fmtQty(q)).toBe(out));
+});
+
+describe('scaleQty', () => {
+  it('scales and formats small quantities', () => {
+    expect(scaleQty(3, 0.5)).toBe('1 ½');
+    expect(scaleQty(2, 2)).toBe('4');
+  });
+  it('rounds large quantities to tens', () => {
+    expect(scaleQty(300, 1.2)).toBe('360');
+    expect(scaleQty(250, 0.5)).toBe('130');
+  });
+  it('is empty for ingredients without quantity', () => expect(scaleQty(null, 2)).toBe(''));
+});
+
+describe('exactQty / lineText', () => {
+  it('round-trips quantities without loss', () => {
+    expect(exactQty(1.5)).toBe('1 ½');
+    expect(exactQty(0.333)).toBe('0,333');
+    expect(exactQty(2)).toBe('2');
+    expect(lineText({ q: 0.5, t: 'xícara de óleo' })).toBe('½ xícara de óleo');
+    expect(lineText({ q: null, t: 'sal a gosto' })).toBe('sal a gosto');
+  });
+});

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { detail, mockApi, renderApp, summary } from '../test/helpers';
 import Categories from './Categories';
 import Favorites from './Favorites';
@@ -83,6 +83,80 @@ describe('Home', () => {
     expect(screen.queryByRole('button', { name: /favorita/i })).toBeNull();
     expect(screen.queryByText('Nova receita')).toBeNull();
     expect(screen.getByText('Entrar')).toBeInTheDocument();
+  });
+});
+
+describe('Login dialog', () => {
+  it('opens over the page, signs in and closes without leaving the page', async () => {
+    const calls = mockApi({ 'GET recipes': list, 'GET categories': cats, 'POST login': { admin: true } }, { admin: false });
+    renderApp(<Home />);
+    await screen.findAllByText('Bolo');
+    await userEvent.click(await screen.findByRole('button', { name: 'Entrar' }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText('Senha'), 'segredo');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Entrar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls.find((c) => c.path === 'login').body).toEqual({ password: 'segredo' });
+    expect(await screen.findByText('Nova receita')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Minhas receitas' })).toBeInTheDocument();
+  });
+
+  it('shows an error for a wrong password and closes with Esc', async () => {
+    mockApi({
+      'GET recipes': list, 'GET categories': cats,
+      'POST login': new Response(JSON.stringify({ error: 'wrong' }), { status: 401 }),
+    }, { admin: false });
+    renderApp(<Home />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Entrar' }));
+    await userEvent.type(screen.getByLabelText('Senha'), 'x');
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Senha incorreta');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Edit and delete', () => {
+  it('deletes a recipe from its card after confirming', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let items = [...list];
+    const calls = mockApi({
+      'GET recipes': () => items, 'GET categories': cats,
+      'DELETE recipes/1': () => { items = items.filter((r) => r.id !== 1); return null; },
+    });
+    renderApp(<Home />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Excluir Bolo' }));
+    await waitFor(() => expect(screen.queryByText('Bolo', { selector: '.card-title' })).toBeNull());
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === 'recipes/1')).toBe(true);
+  });
+
+  it('does nothing when the confirmation is declined', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const calls = mockApi({ 'GET recipes': list, 'GET categories': cats });
+    renderApp(<Home />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Excluir Bolo' }));
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+  });
+
+  it('links the card to the editor and offers edit/delete on the recipe page', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const calls = mockApi({ 'GET recipes': list, 'GET categories': cats, 'GET recipes/1': detail(), 'DELETE recipes/1': null });
+    renderApp(<Home />);
+    expect(await screen.findByRole('link', { name: 'Editar Bolo' })).toHaveAttribute('href', '/receitas/1/editar');
+    renderApp(<Recipe />, { path: '/receitas/1', route: '/receitas/:id' });
+    await screen.findByText('Ingredientes');
+    expect(screen.getByRole('link', { name: 'Editar' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Excluir' }));
+    expect(await screen.findByText('Minhas receitas', { selector: 'h2' })).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
+  });
+
+  it('hides edit and delete from visitors', async () => {
+    mockApi({ 'GET recipes': list, 'GET categories': cats }, { admin: false });
+    renderApp(<Home />);
+    await screen.findAllByText('Bolo');
+    expect(screen.queryByRole('button', { name: /Excluir/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Editar/ })).toBeNull();
   });
 });
 

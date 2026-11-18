@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth, useToast } from '../context';
-import { setData, setWhere } from '../store';
-import { HeartIcon } from './Icons';
+import { forget, refresh, setData, setWhere } from '../store';
+import { HeartIcon, PencilIcon, TrashIcon } from './Icons';
 
 export function Photo({ src, alt = '', className = '', ...rest }) {
   if (!src) {
@@ -51,6 +51,23 @@ export function useToggleFavorite() {
   };
 }
 
+/** Confirm, delete a recipe and refresh every list that showed it. `onDone` runs before caches refresh. */
+export function useDeleteRecipe() {
+  const toast = useToast();
+  return async (recipe, onDone) => {
+    if (!window.confirm(`Excluir "${recipe.name}"? Não dá para desfazer.`)) return;
+    try {
+      await api.del(`recipes/${recipe.id}`);
+    } catch {
+      toast('Não foi possível excluir.');
+      return;
+    }
+    onDone?.();
+    forget(`recipes/${recipe.id}`);
+    refresh((k) => k.startsWith('recipes') || k === 'categories' || k === 'shopping');
+  };
+}
+
 export function FavButton({ recipe, className = '' }) {
   const { admin } = useAuth();
   const toggle = useToggleFavorite();
@@ -65,6 +82,8 @@ export function FavButton({ recipe, className = '' }) {
 }
 
 export function RecipeCard({ recipe, onlyFavs }) {
+  const { admin } = useAuth();
+  const del = useDeleteRecipe();
   return (
     <div className="card">
       <Link to={`/receitas/${recipe.id}`} className="card-link">
@@ -75,7 +94,19 @@ export function RecipeCard({ recipe, onlyFavs }) {
           <span className="card-meta">{[recipe.time, recipe.serves].filter(Boolean).join(' · ')}</span>
         </span>
       </Link>
-      <FavButton recipe={recipe} className={onlyFavs ? 'is-on' : ''} />
+      <div className="card-actions">
+        <FavButton recipe={recipe} className={onlyFavs ? 'is-on' : ''} />
+        {admin && (
+          <>
+            <Link to={`/receitas/${recipe.id}/editar`} className="fav-btn card-act" aria-label={`Editar ${recipe.name}`} title="Editar">
+              <PencilIcon />
+            </Link>
+            <button type="button" className="fav-btn card-act" aria-label={`Excluir ${recipe.name}`} title="Excluir" onClick={() => del(recipe)}>
+              <TrashIcon />
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

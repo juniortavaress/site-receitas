@@ -36,6 +36,8 @@ img { max-width: 100%; }
 /* ---------- shell ---------- */
 .shell { min-height: 100vh; display: flex; flex-direction: column; }
 .shell main { flex: 1; }
+.band.full { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; }
+.band.full .hero { flex: 1; padding-top: 24px; padding-bottom: 48px; }
 .band { background: var(--board); color: var(--chalk); }
 .wrap { max-width: 1180px; margin: 0 auto; padding-left: 24px; padding-right: 24px; width: 100%; }
 .top { padding-top: 24px; padding-bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; }
@@ -48,7 +50,7 @@ img { max-width: 100%; }
 .top-actions { display: flex; gap: 16px; align-items: center; min-width: 130px; justify-content: flex-end; }
 .btn-gold { text-decoration: none; background: var(--gold); color: var(--board); padding: 12px 20px; border-radius: 999px; font-weight: 600; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; }
 .btn-gold:hover { color: var(--board); filter: brightness(1.06); }
-.login-link { color: var(--sage); font-size: 14px; text-decoration: none; }
+.login-link { color: var(--sage); font-size: 14px; background: none; border: 0; padding: 8px 4px; }
 .login-link:hover { color: var(--chalk); }
 .foot { padding-top: 0; padding-bottom: 24px; text-align: right; min-height: 24px; }
 .link-btn { background: none; border: 0; color: var(--brown); text-decoration: underline; font-size: 14px; }
@@ -106,8 +108,23 @@ img { max-width: 100%; }
 .cat-label { font-family: var(--hand); font-weight: 600; font-size: 22px; color: var(--rust); line-height: 1.1; }
 .card-title { font-family: var(--serif); font-size: 25px; font-weight: 600; line-height: 1.2; }
 .card-meta { font-size: 15px; color: var(--brown); margin-top: 4px; }
-.fav-btn { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; border: 0; border-radius: 999px; background: var(--paper); color: var(--rust); display: flex; align-items: center; justify-content: center; }
+.fav-btn { width: 44px; height: 44px; border: 0; border-radius: 999px; background: var(--paper); color: var(--rust); display: flex; align-items: center; justify-content: center; }
 .fav-btn.static { cursor: default; }
+.card-actions { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.fav-btn.card-act { width: 36px; height: 36px; text-decoration: none; }
+.fav-btn.card-act:hover { background: #fff; color: var(--rust-dark); }
+@media (hover: hover) {
+  .card-act { opacity: 0; transform: translateY(-4px); }
+  .card:hover .card-act, .card:focus-within .card-act { opacity: 1; transform: none; }
+}
+
+/* ---------- login dialog ---------- */
+@keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+.modal-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(31, 38, 34, 0.72); display: grid; place-items: center; padding: 16px; animation: backdrop-in 0.2s ease both; }
+.modal { width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--card-line); border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.5); animation: pop-in 0.25s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.modal-kicker { color: var(--rust); font-size: 24px; margin: 0; }
+.modal .h2 { margin-bottom: 8px; }
+.modal-actions { justify-content: flex-end; margin-top: 8px; }
 
 /* ---------- categories ---------- */
 .cat-card { text-decoration: none; color: var(--ink); display: flex; flex-direction: column; gap: 10px; }
@@ -130,6 +147,8 @@ img { max-width: 100%; }
 .pill.light { border-color: var(--line); color: var(--ink); }
 .pill.light:hover { color: var(--ink); }
 .pill.danger { border-color: #C9958A; color: #8E2B1A; }
+.pill.danger-dark { border-color: #C9867A; color: #F0B3A6; }
+.pill.danger-dark:hover { color: #FFD2C8; }
 .pill.big { padding: 14px 28px; font-size: 16px; }
 
 /* ---------- recipe body ---------- */
@@ -225,8 +244,6 @@ img { max-width: 100%; }
 .unit-input span { font-size: 14px; color: var(--brown); }
 .form-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .error { color: #8E2B1A; font-weight: 600; margin: 0; }
-.login { max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
-.login .pill { align-self: flex-start; }
 
 .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--board); color: var(--chalk); padding: 12px 20px; border-radius: 999px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); z-index: 50; max-width: calc(100vw - 32px); text-align: center; }
 
@@ -294,7 +311,9 @@ a.polaroid:hover { transform: rotate(var(--tilt, -1.5deg)) translateY(-4px); }
   .cat-label { font-size: 20px; }
   .card-title { font-size: 19px; }
   .card-meta { font-size: 14px; margin-top: 2px; }
-  .fav-btn { position: static; flex: none; background: transparent; }
+  .card-actions { position: static; flex: none; }
+  .card-act { display: none; }
+  .fav-btn { flex: none; background: transparent; }
 
   .cat-name { font-size: 22px; }
 

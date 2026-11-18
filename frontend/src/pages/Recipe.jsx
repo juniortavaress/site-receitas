@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import Layout from '../components/Layout';
 import { CartIcon, HeartIcon } from '../components/Icons';
-import { Loading, Polaroid, useToggleFavorite } from '../components/bits';
+import { Loading, Polaroid, useDeleteRecipe, useToggleFavorite } from '../components/bits';
 import { useAuth, useToast } from '../context';
 import { NUTRITION, scaleQty } from '../format';
 import { useData } from '../store';
@@ -42,6 +42,7 @@ function RecipeView({ r }) {
   const toast = useToast();
   const navigate = useNavigate();
   const toggleFav = useToggleFavorite();
+  const del = useDeleteRecipe();
   const [serves, setServes] = useState(r.servesN);
   const [have, toggleHave] = useHave(r.id);
   const [adding, setAdding] = useState(false);
@@ -86,6 +87,7 @@ function RecipeView({ r }) {
               {r.fav ? 'Favorita' : 'Favoritar'}
             </button>
             <Link to={`/receitas/${r.id}/editar`} className="pill">Editar</Link>
+            <button type="button" className="pill danger-dark" onClick={() => del(r, () => navigate('/'))}>Excluir</button>
           </div>
         )}
       </div>

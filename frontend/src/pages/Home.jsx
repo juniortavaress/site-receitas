@@ -66,7 +66,7 @@ export default function Home() {
 
   const loading = !source && (q ? found.loading : all.loading);
   return (
-    <Layout hero={hero}>
+    <Layout hero={hero} full>
       <section className="wrap page">
         <div className="section-head">
           <h2 className="h2">{q ? `Resultados para “${q}”` : 'Minhas receitas'}</h2>

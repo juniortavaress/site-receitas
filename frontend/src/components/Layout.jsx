@@ -10,11 +10,11 @@ const LINKS = [
 ];
 
 /** Dark "chalkboard" band with the header; `hero` renders inside it, `children` on paper below. */
-export default function Layout({ hero, children }) {
-  const { admin, ready } = useAuth();
+export default function Layout({ hero, children, full }) {
+  const { admin, ready, openLogin } = useAuth();
   return (
     <div className="shell">
-      <div className="band">
+      <div className={`band ${full ? 'full' : ''}`}>
         <header className="wrap top">
           <Link to="/" className="logo">
             Minhas <span>Receitas</span>
@@ -31,7 +31,7 @@ export default function Layout({ hero, children }) {
                 <span className="only-desktop">Nova receita</span>
               </Link>
             )}
-            {ready && !admin && <Link to="/entrar" className="login-link">Entrar</Link>}
+            {ready && !admin && <button type="button" className="login-link" onClick={openLogin}>Entrar</button>}
           </div>
         </header>
         {hero}

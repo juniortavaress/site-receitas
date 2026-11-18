@@ -25,6 +25,51 @@ def _webp(img: Image.Image, width: int, quality: int) -> bytes:
     return buf.getvalue()
 
 
+RATIO = 4 / 3  # the shape of every recipe card and the polaroid on the recipe page
+
+
+def _window(energy: list[float], length: int, centre_bias: float = 0.12) -> int:
+    """Start index of the `length`-wide window with the most energy, leaning gently to the middle."""
+    span = len(energy) - length
+    if span <= 0:
+        return 0
+    running = sum(energy[:length])
+    best, best_score = 0, None
+    for start in range(span + 1):
+        if start:
+            running += energy[start + length - 1] - energy[start - 1]
+        off_centre = abs(start - span / 2) / (span / 2)
+        score = running * (1 - centre_bias * off_centre)
+        if best_score is None or score > best_score:
+            best, best_score = start, score
+    return best
+
+
+def crop_to_card(img: Image.Image) -> Image.Image:
+    """Crop to 4:3, keeping the part of the picture with the most detail and colour (the food),
+    instead of blindly cutting the middle."""
+    w, h = img.size
+    if abs(w / h - RATIO) < 0.01:
+        return img
+    wide = w / h > RATIO
+    small = img.copy()
+    small.thumbnail((200, 200))
+    sw, sh = small.size
+    from PIL import ImageChops, ImageFilter  # local import: only needed here
+    detail = ImageChops.add(small.convert("L").filter(ImageFilter.FIND_EDGES), small.convert("HSV").split()[1], scale=2)
+    if wide:
+        energy = list(detail.resize((sw, 1), Image.BOX).tobytes())
+        cw = round(h * RATIO)
+        start = _window(energy, max(1, round(sw * cw / w)))
+        left = round(start / max(1, sw - round(sw * cw / w)) * (w - cw)) if w > cw else 0
+        return img.crop((left, 0, left + cw, h))
+    energy = list(detail.resize((1, sh), Image.BOX).tobytes())
+    ch = round(w / RATIO)
+    start = _window(energy, max(1, round(sh * ch / h)))
+    top = round(start / max(1, sh - round(sh * ch / h)) * (h - ch)) if h > ch else 0
+    return img.crop((0, top, w, top + ch))
+
+
 def storage():
     return current_app.extensions["storage"]
 
@@ -41,7 +86,7 @@ def store(stream) -> str:
         img.verify()
         stream.seek(0)
         img = Image.open(stream)
-        img = ImageOps.exif_transpose(img).convert("RGB")
+        img = crop_to_card(ImageOps.exif_transpose(img).convert("RGB"))
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, SyntaxError):
         raise ImageError("invalid image")
     name = secrets.token_hex(8)

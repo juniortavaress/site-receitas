@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { Loading, Polaroid, RecipeCard } from '../components/bits';
 import { SearchIcon } from '../components/Icons';
 import { useAuth } from '../context';
-import { dayIndex } from '../format';
+import { dayIndex, plain } from '../format';
 import { useData } from '../store';
 
 export default function Home() {
@@ -23,8 +23,13 @@ export default function Home() {
   const found = useData(q ? `recipes?q=${encodeURIComponent(q)}` : null);
   const cats = useData('categories');
 
+  // Keep showing the previous results while a new search is in flight, so typing never blanks the grid.
+  const lastFound = useRef();
+  if (found.data) lastFound.current = found.data;
   const base = all.data || [];
-  const source = q ? found.data : all.data;
+  // First search ever: filter the already-loaded list by name until the server answers.
+  const local = q && all.data ? all.data.filter((r) => plain(r.name).includes(plain(q))) : undefined;
+  const source = q ? found.data || lastFound.current || local : all.data;
   const shown = (source || []).filter((r) => !cat || r.cat === cat);
   const featured = base.length ? base[dayIndex() % base.length] : null;
 
@@ -59,7 +64,7 @@ export default function Home() {
     </section>
   );
 
-  const loading = q ? found.loading : all.loading;
+  const loading = !source && (q ? found.loading : all.loading);
   return (
     <Layout hero={hero}>
       <section className="wrap page">

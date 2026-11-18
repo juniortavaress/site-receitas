@@ -43,3 +43,6 @@ export const NUTRITION = [
 ];
 
 export const dayIndex = () => Math.floor(Date.now() / 864e5);
+
+/** Lower-case without accents, for forgiving comparisons. */
+export const plain = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();

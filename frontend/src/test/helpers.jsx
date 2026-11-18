@@ -16,7 +16,7 @@ export function mockApi(routes, { admin = true } = {}) {
     const key = `${method} ${path}`;
     const handler = key in table ? table[key] : table[`${method} ${path.split('?')[0]}`];
     if (handler === undefined) return new Response(JSON.stringify({ error: 'nope' }), { status: 404 });
-    const data = typeof handler === 'function' ? handler(path, body) : handler;
+    const data = await (typeof handler === 'function' ? handler(path, body) : handler);
     if (data instanceof Response) return data;
     return data === null ? new Response(null, { status: 204 }) : new Response(JSON.stringify(data), { status: 200 });
   });

@@ -42,6 +42,22 @@ describe('Home', () => {
     expect(await screen.findByText(/Resultados para/)).toBeInTheDocument();
   });
 
+  it('keeps the grid on screen while a new search is loading', async () => {
+    let release;
+    mockApi({
+      'GET recipes': list, 'GET categories': cats,
+      'GET recipes?q=ta': () => new Promise((r) => { release = () => r([list[1]]); }),
+    });
+    renderApp(<Home />);
+    await screen.findAllByText('Bolo');
+    await userEvent.type(screen.getByRole('searchbox'), 'ta');
+    await waitFor(() => expect(release).toBeTypeOf('function'));
+    expect(screen.queryByText('Carregando…')).toBeNull();
+    expect(document.querySelectorAll('.card').length).toBeGreaterThan(0);
+    release();
+    await waitFor(() => expect(document.querySelectorAll('.card')).toHaveLength(1));
+  });
+
   it('shows an empty state with a create link for the owner', async () => {
     mockApi({ 'GET recipes': [], 'GET categories': cats });
     renderApp(<Home />);

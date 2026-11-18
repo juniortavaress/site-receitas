@@ -18,7 +18,9 @@
   --sans: 'Source Sans 3', system-ui, sans-serif;
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: none; }  /* hide scrollbars everywhere, scrolling still works */
+*::-webkit-scrollbar { display: none; }
+html { -ms-overflow-style: none; }
 html { background: var(--paper); }
 body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); line-height: 1.4; }
 a { color: var(--rust); }

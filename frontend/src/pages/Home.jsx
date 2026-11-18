@@ -45,7 +45,7 @@ export default function Home() {
           <label htmlFor="busca" className="search-label">O que vamos fazer hoje?</label>
           <div className="search-box">
             <SearchIcon />
-            <input id="busca" type="search" placeholder="Buscar por nome ou ingrediente" value={text}
+            <input id="busca" type="search" placeholder={window.matchMedia?.('(max-width: 720px)').matches ? 'Nome ou ingrediente' : 'Buscar por nome ou ingrediente'} value={text}
               onChange={(e) => setText(e.target.value)} />
             <button type="submit">Buscar</button>
           </div>

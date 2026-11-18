@@ -11,7 +11,7 @@ const LINKS = [
 
 /** Dark "chalkboard" band with the header; `hero` renders inside it, `children` on paper below. */
 export default function Layout({ hero, children }) {
-  const { admin, ready, logout } = useAuth();
+  const { admin, ready } = useAuth();
   return (
     <div className="shell">
       <div className="band">
@@ -37,9 +37,6 @@ export default function Layout({ hero, children }) {
         {hero}
       </div>
       <main>{children}</main>
-      <footer className="wrap foot">
-        {admin && <button type="button" className="link-btn" onClick={logout}>Sair</button>}
-      </footer>
       <nav className="tabbar" aria-label="Menu">
         {LINKS.map((l) => (
           <NavLink key={l.to} to={l.to} end={l.end}>

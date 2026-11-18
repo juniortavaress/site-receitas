@@ -341,4 +341,11 @@ a.polaroid:hover { transform: rotate(var(--tilt, -1.5deg)) translateY(-4px); }
   .tabbar { position: sticky; bottom: 0; z-index: 20; background: var(--card); border-top: 1px solid var(--card-line); display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 4px calc(10px + env(safe-area-inset-bottom)); }
   .tabbar a { text-decoration: none; color: var(--brown); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; font-size: 12px; }
   .tabbar a.active { color: var(--rust); font-weight: 600; }
+  /* The home cover fills the screen *above* the tab bar, so the bar never covers its content. */
+  :root { --tabbar-h: calc(72px + env(safe-area-inset-bottom)); }
+  .band.full { min-height: calc(100vh - var(--tabbar-h)); min-height: calc(100svh - var(--tabbar-h)); }
+  .band.full .hero { padding-bottom: 28px; justify-content: center; }
+  /* Shorter phones: shrink the photo so title + search stay above the bar; very short: drop the photo. */
+  .band.full .polaroid-img, .band.full .polaroid .ph { max-height: calc(100svh - 580px); }
+  @media (max-height: 700px) { .band.full .hero-photo { display: none; } }
 }

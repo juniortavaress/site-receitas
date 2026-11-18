@@ -1,17 +1,13 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import Layout from './components/Layout';
 import { useAuth } from './context';
 import Categories from './pages/Categories';
 import Favorites from './pages/Favorites';
 import Home from './pages/Home';
 import Recipe from './pages/Recipe';
-
-const loaders = [() => import('./pages/RecipeForm'), () => import('./pages/Shopping')];
-const [RecipeForm, Shopping] = loaders.map((load) => lazy(load));
-
-// Warm the lazy chunks once the first screen is idle, so navigating never shows a blank gap.
-const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 800));
-idle(() => loaders.forEach((load) => load()));
+import RecipeForm from './pages/RecipeForm';
+import Shopping from './pages/Shopping';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -25,7 +21,8 @@ function RequireAdmin({ children }) {
   useEffect(() => {
     if (ready && !admin) openLogin(() => navigate('/', { replace: true }));
   }, [ready, admin, openLogin, navigate]);
-  return ready && admin ? children : null;
+  // Keep the header on screen while we wait, so the page never blanks out.
+  return ready && admin ? children : <Layout />;
 }
 
 /** Old /entrar links: go home and ask for the password in the dialog. */
@@ -37,7 +34,7 @@ function LoginRedirect() {
 
 export default function App() {
   return (
-    <Suspense fallback={null}>
+    <>
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<Home />} />
@@ -50,6 +47,6 @@ export default function App() {
         <Route path="/entrar" element={<LoginRedirect />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </Suspense>
+    </>
   );
 }

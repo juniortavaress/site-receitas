@@ -66,6 +66,7 @@ def login():
     if _throttled(ip):
         return jsonify(error="too many attempts"), 429
     given = (request.get_json(silent=True) or {}).get("password")
+    given = given.strip() if isinstance(given, str) else given
     if not isinstance(given, str) or not hmac.compare_digest(given.encode(), password.encode()):
         _failures.setdefault(ip, []).append(time.time())
         return jsonify(error="wrong password"), 401

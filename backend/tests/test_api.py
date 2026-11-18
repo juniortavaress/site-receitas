@@ -226,3 +226,15 @@ def test_frontend_not_built(anon):
 
 def test_health_is_public_and_cheap(anon):
     assert anon.get("/api/health").get_json() == {"ok": True}
+
+
+def test_stray_whitespace_in_the_password_is_ignored(anon, app):
+    assert anon.post("/api/login", json={"password": f"  {PASSWORD}\n"}).status_code == 200
+
+
+def test_env_password_with_trailing_newline_still_works(tmp_path, monkeypatch):
+    from app import create_app
+    monkeypatch.setenv("ADMIN_PASSWORD", "abc123\n")
+    app = create_app({"TESTING": True, "DATA_DIR": str(tmp_path), "DB_PATH": str(tmp_path / "e.db"),
+                      "UPLOAD_DIR": str(tmp_path / "u")})
+    assert app.test_client().post("/api/login", json={"password": "abc123"}).status_code == 200

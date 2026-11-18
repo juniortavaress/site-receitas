@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def create_app(config: dict | None = None) -> Flask:
     app = Flask(__name__, static_folder=None)
-    password = os.environ.get("ADMIN_PASSWORD", "")
+    password = os.environ.get("ADMIN_PASSWORD", "").strip()  # pasted values often carry a stray space/newline
     data_dir = os.path.abspath(os.environ.get("DATA_DIR", os.path.join(ROOT, "data")))
     app.config.update(
         ADMIN_PASSWORD=password,

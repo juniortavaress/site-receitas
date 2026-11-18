@@ -12,7 +12,7 @@ from .parsing import ValidationError, build_search, clean_recipe, normalize, slu
 bp = Blueprint("recipes", __name__)
 
 LIST_SQL = """
-SELECT r.id, r.name, r.time, r.serves_n, r.serves_unit, r.fav, r.image,
+SELECT r.id, r.name, r.time, r.serves_n, r.serves_unit, r.fav, r.image, r.image_orig, r.image_crop,
        r.difficulty, r.sections, r.steps, r.nutrition,
        c.slug AS cat, c.name AS cat_name
 FROM recipes r JOIN categories c ON c.id = r.category_id
@@ -41,6 +41,8 @@ def _detail(row) -> dict:
     out = _summary(row)
     out.update(
         img=images.url(row["image"]),
+        imgOriginal=images.original_url(row["image_orig"]),
+        crop=json.loads(row["image_crop"]) if row["image_crop"] else None,
         servesN=row["serves_n"],
         servesUnit=row["serves_unit"],
         difficulty=row["difficulty"],
@@ -139,7 +141,7 @@ def delete_recipe(rid):
     db = get_db()
     with db:
         db.execute("DELETE FROM recipes WHERE id = ?", (rid,))
-    images.remove(row["image"])
+    images.remove(row["image"], row["image_orig"])
     return "", 204
 
 
@@ -157,9 +159,15 @@ def set_favorite(rid):
     return jsonify(id=rid, fav=fav)
 
 
+def _photo_payload(token, orig, crop):
+    return dict(img=images.url(token), thumb=images.url(token, thumb=True),
+                imgOriginal=images.original_url(orig), crop=crop)
+
+
 @bp.post("/api/recipes/<int:rid>/image")
 @admin_required
 def upload_image(rid):
+    """Upload the WHOLE picture (multipart field `image`) and, optionally, the chosen crop (field `crop`)."""
     row = _fetch(rid)
     if not row:
         return _error("not found", 404)
@@ -167,16 +175,42 @@ def upload_image(rid):
     if not file:
         return _error("image file is required")
     try:
-        name = images.store(file.stream)
+        token, crop = images.store(file.stream, images.parse_crop(request.form.get("crop")))
     except images.ImageError as e:
         return _error(str(e))
     except StorageError:
         return _error("photo storage is unavailable, try again", 502)
     db = get_db()
     with db:
-        db.execute("UPDATE recipes SET image = ? WHERE id = ?", (name, rid))
-    images.remove(row["image"])
-    return jsonify(img=images.url(name), thumb=images.url(name, thumb=True))
+        db.execute("UPDATE recipes SET image = ?, image_orig = ?, image_crop = ? WHERE id = ?",
+                   (token, token, json.dumps(crop), rid))
+    images.remove(row["image"], row["image_orig"])
+    return jsonify(_photo_payload(token, token, crop))
+
+
+@bp.put("/api/recipes/<int:rid>/image/crop")
+@admin_required
+def adjust_crop(rid):
+    """Change which part of the stored original is shown, without uploading the picture again."""
+    row = _fetch(rid)
+    if not row:
+        return _error("not found", 404)
+    if not row["image_orig"]:
+        return _error("this photo has no stored original; upload it again to adjust the crop", 409)
+    try:
+        crop = images.parse_crop(request.get_json(silent=True))
+        if crop is None:
+            return _error("crop is required")
+        token, crop = images.recrop(row["image_orig"], crop)
+    except images.ImageError as e:
+        return _error(str(e))
+    except StorageError:
+        return _error("photo storage is unavailable, try again", 502)
+    db = get_db()
+    with db:
+        db.execute("UPDATE recipes SET image = ?, image_crop = ? WHERE id = ?", (token, json.dumps(crop), rid))
+    images.remove_display(row["image"])
+    return jsonify(_photo_payload(token, row["image_orig"], crop))
 
 
 @bp.delete("/api/recipes/<int:rid>/image")
@@ -187,6 +221,6 @@ def delete_image(rid):
         return _error("not found", 404)
     db = get_db()
     with db:
-        db.execute("UPDATE recipes SET image = NULL WHERE id = ?", (rid,))
-    images.remove(row["image"])
+        db.execute("UPDATE recipes SET image = NULL, image_orig = NULL, image_crop = NULL WHERE id = ?", (rid,))
+    images.remove(row["image"], row["image_orig"])
     return "", 204

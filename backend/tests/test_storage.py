@@ -30,6 +30,12 @@ def bucket(monkeypatch):
     return b
 
 
+@pytest.fixture(autouse=True)
+def readable(monkeypatch, bucket):
+    """Reading a file back (needed to re-crop the stored original) comes from the fake bucket."""
+    monkeypatch.setattr(storage.SupabaseStorage, "read", lambda self, name: bucket.files[name][0])
+
+
 @pytest.fixture
 def remote(tmp_path, bucket):
     app = create_app({
@@ -47,7 +53,7 @@ def test_upload_goes_to_the_bucket_and_urls_are_public(remote, bucket):
     body = remote.post(f"/api/recipes/{rid}/image", data={"image": (png_bytes(), "a.png")}).get_json()
     assert body["img"].startswith("https://proj.supabase.co/storage/v1/object/public/recipes/")
     assert body["thumb"].endswith("-t.webp")
-    assert len(bucket.files) == 2
+    assert len(bucket.files) == 3
     assert all(h["Content-Type"] == "image/webp" for _, h in bucket.files.values())
     assert remote.get("/api/recipes").get_json()[0]["img"] == body["thumb"]
     assert remote.get("/uploads/x.webp").status_code == 404  # no local serving in this mode
@@ -57,7 +63,7 @@ def test_replace_and_delete_clean_the_bucket(remote, bucket):
     rid = remote.post("/api/recipes", json=RECIPE).get_json()["id"]
     for _ in range(2):
         remote.post(f"/api/recipes/{rid}/image", data={"image": (png_bytes(), "a.png")})
-    assert len(bucket.files) == 2
+    assert len(bucket.files) == 3
     remote.delete(f"/api/recipes/{rid}")
     assert bucket.files == {}
 
@@ -75,3 +81,15 @@ def test_secret_key_formats():
     old = storage.SupabaseStorage("https://x.supabase.co", "eyJhbGciOi", "recipes")._headers({})
     assert "Authorization" not in new and new["apikey"] == "sb_secret_abc"
     assert old["Authorization"] == "Bearer eyJhbGciOi"
+
+
+def test_recrop_reads_the_original_back_from_the_bucket(remote, bucket):
+    rid = remote.post("/api/recipes", json=RECIPE).get_json()["id"]
+    first = remote.post(f"/api/recipes/{rid}/image", data={"image": (png_bytes(), "a.png")}).get_json()
+    assert len(bucket.files) == 3
+    r = remote.put(f"/api/recipes/{rid}/image/crop", json={"x": 0, "y": 0, "w": 0.5})
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["img"] != first["img"] and body["imgOriginal"] == first["imgOriginal"]
+    assert len(bucket.files) == 3  # old crop deleted, original kept, new crop added
+    assert any(n.endswith("-o.webp") for n in bucket.files)

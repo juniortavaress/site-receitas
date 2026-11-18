@@ -23,6 +23,13 @@ class LocalStorage:
         with open(os.path.join(self.directory, name), "wb") as fh:
             fh.write(data)
 
+    def read(self, name: str) -> bytes:
+        try:
+            with open(os.path.join(self.directory, name), "rb") as fh:
+                return fh.read()
+        except OSError as e:
+            raise StorageError("file not found") from e
+
     def delete(self, names) -> None:
         for name in names:
             try:
@@ -62,6 +69,14 @@ class SupabaseStorage:
         self._call("POST", f"/storage/v1/object/{self.bucket}/{name}", data, {
             "Content-Type": "image/webp", "x-upsert": "true", "cache-control": "max-age=31536000",
         })
+
+    def read(self, name: str) -> bytes:
+        req = urllib.request.Request(self.url(name))
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return resp.read()
+        except (urllib.error.URLError, TimeoutError) as e:
+            raise StorageError("storage unavailable") from e
 
     def delete(self, names) -> None:
         names = list(names)

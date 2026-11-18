@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS recipes (
   serves_unit TEXT NOT NULL DEFAULT 'porções',
   difficulty  TEXT NOT NULL DEFAULT 'Fácil',
   image       TEXT,
+  image_orig  TEXT,
+  image_crop  TEXT,
   fav         INTEGER NOT NULL DEFAULT 0,
   sections    TEXT NOT NULL DEFAULT '[]',
   steps       TEXT NOT NULL DEFAULT '[]',
@@ -57,6 +59,8 @@ POSTGRES_SCHEMA = SQLITE_SCHEMA.replace("INTEGER PRIMARY KEY", "SERIAL PRIMARY K
     "created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP",
     "created_at  TIMESTAMPTZ NOT NULL DEFAULT now()",
 )
+
+NEW_COLUMNS = ("image_orig", "image_crop")  # added after the first release; see _migrate
 
 DEFAULT_CATEGORIES = ("Doces", "Massas", "Carnes", "Peixes", "Lanches")
 _pools: dict = {}
@@ -143,7 +147,8 @@ def close_db(_exc=None):
     if db is None:
         return
     if db.postgres:
-        _pool(current_app.config["DATABASE_URL"]).putconn(db.conn)  # the pool rolls back any open transaction
+        db.conn.rollback()  # reads leave a transaction open; end it quietly so the pool does not warn on every request
+        _pool(current_app.config["DATABASE_URL"]).putconn(db.conn)
     else:
         db.conn.close()
 
@@ -156,12 +161,18 @@ def init_db(config) -> None:
             # Several gunicorn workers boot at once; serialise the schema work.
             conn.execute("SELECT pg_advisory_xact_lock(7265637)")
             conn.execute(POSTGRES_SCHEMA)
+            for col in NEW_COLUMNS:
+                conn.execute(f"ALTER TABLE recipes ADD COLUMN IF NOT EXISTS {col} TEXT")
             db = Database(conn, postgres=True)
             _seed_categories(db)
         return
     conn = connect_sqlite(config["DB_PATH"])
     with conn:
         conn.executescript(SQLITE_SCHEMA)
+        have = {row[1] for row in conn.execute("PRAGMA table_info(recipes)")}
+        for col in NEW_COLUMNS:
+            if col not in have:
+                conn.execute(f"ALTER TABLE recipes ADD COLUMN {col} TEXT")
         _seed_categories(Database(conn, postgres=False))
     conn.close()
 

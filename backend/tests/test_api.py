@@ -135,7 +135,7 @@ def test_image_replace_removes_old_files(client, recipe, app):
     rid = recipe["id"]
     client.post(f"/api/recipes/{rid}/image", data={"image": (png_bytes(), "a.png")})
     client.post(f"/api/recipes/{rid}/image", data={"image": (png_bytes(), "b.png")})
-    assert len(os.listdir(app.config["UPLOAD_DIR"])) == 2
+    assert len(os.listdir(app.config["UPLOAD_DIR"])) == 3  # original + 4:3 crop + thumbnail, old set deleted
     assert client.delete(f"/api/recipes/{rid}/image").status_code == 204
     assert os.listdir(app.config["UPLOAD_DIR"]) == []
 

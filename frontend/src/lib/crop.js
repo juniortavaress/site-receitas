@@ -1,81 +1,115 @@
-// Geometry for the photo cropper. The "frame" is what a recipe card shows: always 4:3.
-// A view is { scale, x, y }: the image is drawn at `scale` (screen px per image px) with its
-// top-left corner at (x, y) inside the frame, so x and y are zero or negative.
+// Geometry for the photo cropper. The user sees the WHOLE photo and moves/resizes a 4:3 box over it.
+// A crop is { x, y, w }: left edge, top edge and width as fractions (0..1) of the photo's own
+// width/height. The height follows from the 4:3 shape, so only these three numbers are stored.
 export const RATIO = 4 / 3;
-export const MAX_ZOOM = 4; // times the "just covers the frame" scale
-export const OUT_MAX = 1600; // width of the saved photo
+export const MIN_W = 0.12; // smallest box, as a fraction of the photo width
+export const INSET = 0.82; // the box starts this fraction of the biggest possible one, so every side is inside the photo
 
-const frameHeight = (fw) => fw / RATIO;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+/** Box height (as a fraction of the photo height) per unit of box width (fraction of photo width). */
+const k = ({ iw, ih }) => iw / ih / RATIO;
 
-/** Smallest scale at which the image still covers the whole frame. */
-export function minScale(iw, ih, fw) {
-  return Math.max(fw / iw, frameHeight(fw) / ih);
+export const maxWidth = (dims) => Math.min(1, 1 / k(dims));
+export const heightOf = (c, dims) => c.w * k(dims);
+
+/** Keep the box inside the photo, at a sane size. */
+export function clampCrop(c, dims) {
+  const max = maxWidth(dims);
+  const w = clamp(c.w, Math.min(MIN_W, max), max);
+  return { x: clamp(c.x, 0, 1 - w), y: clamp(c.y, 0, 1 - w * k(dims)), w };
 }
 
-/** Keep the image covering the frame: never leave empty bands. */
-export function clampOffset(x, y, { iw, ih, fw, scale }) {
-  return {
-    x: Math.min(0, Math.max(fw - iw * scale, x)),
-    y: Math.min(0, Math.max(frameHeight(fw) - ih * scale, y)),
-  };
+/** Starting point: a 4:3 box a little smaller than the biggest one, centred, with room on every side. */
+export function defaultCrop(dims) {
+  const w = maxWidth(dims) * INSET;
+  return { x: (1 - w) / 2, y: (1 - w * k(dims)) / 2, w };
 }
 
-/** Starting point: fully zoomed out and centred. */
-export function initialView({ iw, ih, fw, zoom = 1 }) {
-  const scale = minScale(iw, ih, fw) * Math.min(MAX_ZOOM, Math.max(1, zoom));
-  const o = clampOffset((fw - iw * scale) / 2, (frameHeight(fw) - ih * scale) / 2, { iw, ih, fw, scale });
-  return { scale, ...o };
+export const moveCrop = (c, dx, dy, dims) => clampCrop({ ...c, x: c.x + dx, y: c.y + dy }, dims);
+
+/** Put the centre of the box at (px, py), both as fractions of the photo. */
+export const centreAt = (c, px, py, dims) =>
+  clampCrop({ ...c, x: px - c.w / 2, y: py - heightOf(c, dims) / 2 }, dims);
+
+/** Grow/shrink around the box centre. factor > 1 shows more of the photo. */
+export function zoomCrop(c, factor, dims) {
+  const w = clamp(c.w * factor, Math.min(MIN_W, maxWidth(dims)), maxWidth(dims));
+  const cx = c.x + c.w / 2;
+  const cy = c.y + heightOf(c, dims) / 2;
+  return clampCrop({ x: cx - w / 2, y: cy - (w * k(dims)) / 2, w }, dims);
 }
 
-/** Change the scale while keeping the picture point under (px, py) where it is. */
-export function zoomAt(view, { iw, ih, fw }, newScale, px, py) {
-  const min = minScale(iw, ih, fw);
-  const scale = Math.min(min * MAX_ZOOM, Math.max(min, newScale));
-  const ix = (px - view.x) / view.scale;
-  const iy = (py - view.y) / view.scale;
-  return { scale, ...clampOffset(px - ix * scale, py - iy * scale, { iw, ih, fw, scale }) };
+export const setWidth = (c, w, dims) => zoomCrop(c, w / c.w, dims);
+
+/**
+ * Drag a corner ('nw' | 'ne' | 'sw' | 'se') to the pointer (px, py, fractions of the photo). The opposite
+ * corner stays where it is and the box keeps its 4:3 shape.
+ */
+export function resizeFromCorner(c, corner, p, dims) {
+  const K = k(dims);
+  const west = corner.includes('w');
+  const north = corner.includes('n');
+  const ax = west ? c.x + c.w : c.x;
+  const ay = north ? c.y + heightOf(c, dims) : c.y;
+  const room = Math.min(west ? ax : 1 - ax, (north ? ay : 1 - ay) / K); // how wide it can get on that side
+  const w = clamp(Math.max(Math.abs(p.x - ax), Math.abs(p.y - ay) / K), Math.min(MIN_W, room), room);
+  return { x: west ? ax - w : ax, y: north ? ay - w * K : ay, w };
 }
 
-export function pan(view, { iw, ih, fw }, dx, dy) {
-  return { ...view, ...clampOffset(view.x + dx, view.y + dy, { iw, ih, fw, scale: view.scale }) };
+/**
+ * Drag a side ('n' | 's' | 'e' | 'w'). The opposite side stays put and the box stays centred across the
+ * other direction, keeping its 4:3 shape.
+ */
+export function resizeFromEdge(c, edge, p, dims) {
+  const K = k(dims);
+  const cx = c.x + c.w / 2;
+  const cy = c.y + heightOf(c, dims) / 2;
+  const across = (centre) => (2 * Math.min(centre, 1 - centre)); // room left for the perpendicular direction
+  let room;
+  let raw;
+  if (edge === 'e') { room = Math.min(1 - c.x, across(cy) / K); raw = p.x - c.x; }
+  else if (edge === 'w') { room = Math.min(c.x + c.w, across(cy) / K); raw = c.x + c.w - p.x; }
+  else if (edge === 's') { room = Math.min((1 - c.y) / K, across(cx)); raw = (p.y - c.y) / K; }
+  else { const bottom = c.y + heightOf(c, dims); room = Math.min(bottom / K, across(cx)); raw = (bottom - p.y) / K; }
+  const w = clamp(raw, Math.min(MIN_W, room), room);
+  const h = w * K;
+  if (edge === 'e') return { x: c.x, y: cy - h / 2, w };
+  if (edge === 'w') return { x: c.x + c.w - w, y: cy - h / 2, w };
+  if (edge === 's') return { x: cx - w / 2, y: c.y, w };
+  return { x: cx - w / 2, y: c.y + heightOf(c, dims) - h, w };
 }
 
-/** The part of the original image (in its own pixels) that the frame is showing. */
-export function sourceRect(view, { iw, ih, fw }) {
-  const sx = Math.max(0, -view.x / view.scale);
-  const sy = Math.max(0, -view.y / view.scale);
-  return {
-    sx,
-    sy,
-    sw: Math.min(iw - sx, fw / view.scale),
-    sh: Math.min(ih - sy, frameHeight(fw) / view.scale),
-  };
-}
+/** Round for storing/sending (4 decimals is far finer than a pixel). */
+export const roundCrop = (c) => ({ x: +c.x.toFixed(4), y: +c.y.toFixed(4), w: +c.w.toFixed(4) });
 
-/** 1 (whole picture) .. MAX_ZOOM, for the slider. */
-export const zoomFactor = (view, dims) => view.scale / minScale(dims.iw, dims.ih, dims.fw);
-
-export function loadImage(file) {
+/** Load a picture from a File or a URL. */
+export function loadImage(source) {
   return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
+    const url = typeof source === 'string' ? source : URL.createObjectURL(source);
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => {
-      URL.revokeObjectURL(url);
+      if (typeof source !== 'string') URL.revokeObjectURL(url);
       reject(new Error('invalid image'));
     };
-    img.src = url; // the browser applies the photo's EXIF rotation when drawing
+    img.src = url; // the browser applies the photo's EXIF rotation when showing/drawing it
   });
 }
 
-/** Draw the chosen region into a 4:3 JPEG (at most OUT_MAX wide) ready to upload. */
-export function cropToBlob(img, { sx, sy, sw, sh }) {
-  const w = Math.min(OUT_MAX, Math.round(sw));
+/**
+ * The file that is sent to the server: the picture itself, only shrunk when it is huge (phone photos
+ * can be 10 MB+). The crop is stored separately, so nothing is cut away here.
+ */
+export async function prepareUpload(file, img, { maxSide = 2600, maxBytes = 6 * 1024 * 1024 } = {}) {
+  const long = Math.max(img.naturalWidth, img.naturalHeight);
+  if (long <= maxSide && file.size <= maxBytes) return file;
+  const scale = Math.min(1, maxSide / long);
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = Math.round(w / RATIO);
-  canvas.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('could not export'))), 'image/jpeg', 0.9),
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.round(img.naturalHeight * scale);
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('could not shrink the photo'))), 'image/jpeg', 0.9),
   );
+  return new File([blob], 'foto.jpg', { type: 'image/jpeg' });
 }

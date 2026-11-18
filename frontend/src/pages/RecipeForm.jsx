@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import Layout, { Hero } from '../components/Layout';
-import { CameraIcon } from '../components/Icons';
+import { CameraIcon, PencilIcon, UploadIcon } from '../components/Icons';
 import { Loading } from '../components/bits';
+import CroppedPreview from '../components/CroppedPreview';
 import PhotoCropper from '../components/PhotoCropper';
 import { useToast } from '../context';
 import { NUTRITION, lineText } from '../format';
+import { prepareUpload } from '../lib/crop';
 import { forget, refresh, useData } from '../store';
 
 /** Keep exactly one empty line at the end so there is always a place to type the next ingredient. */
@@ -46,18 +48,23 @@ export default function RecipeForm() {
   const recipe = useData(id ? `recipes/${id}` : null);
   if (id && recipe.loading) return <Layout><Loading /></Layout>;
   if (id && !recipe.data) return <Layout><Loading empty="Receita não encontrada." /></Layout>;
-  return <Form key={id || 'new'} id={id} initial={id ? fromRecipe(recipe.data) : EMPTY} currentImg={recipe.data?.img} />;
+  return (
+    <Form key={id || 'new'} id={id} initial={id ? fromRecipe(recipe.data) : EMPTY} currentImg={recipe.data?.img}
+      currentOriginal={recipe.data?.imgOriginal} currentCrop={recipe.data?.crop} />
+  );
 }
 
-function Form({ id, initial, currentImg }) {
+function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
   const navigate = useNavigate();
   const toast = useToast();
   const cats = useData('categories');
   const [f, setF] = useState(initial);
-  const [file, setFile] = useState(null); // the cropped photo that will be uploaded
-  const [original, setOriginal] = useState(null); // what the user picked, kept so the crop can be redone
-  const [cropping, setCropping] = useState(null); // file currently open in the crop dialog
-  const [preview, setPreview] = useState(currentImg || null);
+  // Photo: the WHOLE picture is uploaded and the chosen crop is stored next to it, so it can be adjusted later.
+  const [file, setFile] = useState(null); // a newly picked picture (shrunk only if huge), not yet uploaded
+  const [fileUrl, setFileUrl] = useState(null); // blob: URL to show it
+  const [crop, setCrop] = useState(currentCrop || null);
+  const [cropDirty, setCropDirty] = useState(false); // crop of the already-saved photo was changed
+  const [cropping, setCropping] = useState(null); // { source, initial, fresh } while the dialog is open
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const focusNext = useRef(null);
@@ -65,7 +72,7 @@ function Form({ id, initial, currentImg }) {
   const set = (patch) => setF((prev) => ({ ...prev, ...patch }));
   const category = f.category || cats.data?.[0]?.slug || '';
 
-  useEffect(() => () => { if (file) URL.revokeObjectURL(preview); }, [file, preview]);
+  useEffect(() => () => { if (fileUrl) URL.revokeObjectURL(fileUrl); }, [fileUrl]);
   useEffect(() => {
     if (focusNext.current) {
       document.getElementById(focusNext.current)?.focus();
@@ -75,15 +82,29 @@ function Form({ id, initial, currentImg }) {
 
   function pickFile(picked) {
     if (!picked || !picked.type.startsWith('image/')) return;
-    setCropping(picked);
+    setCropping({ source: picked, initial: null, fresh: picked });
   }
 
-  function useCropped(blob) {
-    const cropped = new File([blob], 'foto.jpg', { type: 'image/jpeg' });
-    setOriginal(cropping);
-    setFile(cropped);
-    setPreview(URL.createObjectURL(cropped));
+  const photoUrl = fileUrl || currentOriginal; // the whole picture we can crop from
+  const canAdjust = !!photoUrl && !!crop;
+  const hasPhoto = canAdjust || !!currentImg;
+
+  async function cropChosen(chosen, img) {
+    const dialog = cropping;
     setCropping(null);
+    setCrop(chosen);
+    if (dialog.fresh) {
+      try {
+        const upload = await prepareUpload(dialog.fresh, img);
+        setFile(upload);
+        setFileUrl(URL.createObjectURL(dialog.fresh));
+      } catch {
+        toast('Não foi possível preparar essa foto.');
+        setCrop(currentCrop || null);
+      }
+    } else if (!file) {
+      setCropDirty(true); // the saved photo is kept; only its crop changes
+    }
   }
 
   const setSection = (si, patch) =>
@@ -128,7 +149,10 @@ function Form({ id, initial, currentImg }) {
       if (file) {
         const form = new FormData();
         form.append('image', file);
+        if (crop) form.append('crop', JSON.stringify(crop));
         try { await api.post(`recipes/${saved.id}/image`, form); } catch { toast('Receita salva, mas a foto não pôde ser enviada.'); }
+      } else if (cropDirty && crop) {
+        try { await api.put(`recipes/${saved.id}/image/crop`, crop); } catch { toast('Receita salva, mas o recorte da foto não pôde ser salvo.'); }
       }
       await refresh((k) => k === 'recipes' || k === 'categories' || k.startsWith('recipes'));
       navigate(`/receitas/${saved.id}`);
@@ -160,27 +184,36 @@ function Form({ id, initial, currentImg }) {
 
   return (
     <Layout hero={hero}>
-      {cropping && <PhotoCropper file={cropping} onCancel={() => setCropping(null)} onConfirm={useCropped} />}
+      {cropping && <PhotoCropper source={cropping.source} initial={cropping.initial} onCancel={() => setCropping(null)} onConfirm={cropChosen} />}
       <form className="wrap page form" onSubmit={submit} noValidate>
         <div className="form-side">
-          <label htmlFor="foto" className={`drop ${preview ? 'has' : ''}`}
+          <div className="drop-area"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => { e.preventDefault(); pickFile(e.dataTransfer.files[0]); }}>
-            {preview ? <img src={preview} alt="Pré-visualização da foto" /> : (
-              <>
+            {hasPhoto ? (
+              <div className="drop has">
+                {canAdjust ? <CroppedPreview src={photoUrl} crop={crop} alt="Pré-visualização da foto" />
+                  : <img src={currentImg} alt="Foto atual" />}
+                <div className="drop-actions">
+                  <label htmlFor="foto" className="icon-btn" title="Trocar foto" aria-label="Trocar foto"><UploadIcon /></label>
+                  {canAdjust && (
+                    <button type="button" className="icon-btn" title="Ajustar recorte" aria-label="Ajustar recorte da foto"
+                      onClick={() => setCropping({ source: photoUrl, initial: crop, fresh: null })}>
+                      <PencilIcon />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <label htmlFor="foto" className="drop">
                 <CameraIcon />
                 <span className="drop-title">Adicionar foto</span>
                 <span>Clique ou arraste a imagem aqui</span>
-              </>
+              </label>
             )}
             <input id="foto" type="file" accept="image/*" className="sr-only"
               onChange={(e) => { pickFile(e.target.files[0]); e.target.value = ''; }} />
-          </label>
-          {original && (
-            <button type="button" className="text-btn crop-redo" onClick={() => setCropping(original)}>
-              Ajustar recorte da foto
-            </button>
-          )}
+          </div>
           <div className="field">
             <label htmlFor="categoria">Categoria</label>
             <select id="categoria" className="input" value={category} onChange={(e) => set({ category: e.target.value })}>

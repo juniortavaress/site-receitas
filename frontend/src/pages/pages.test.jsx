@@ -5,7 +5,7 @@ import { detail, mockApi, renderApp, summary } from '../test/helpers';
 vi.mock('../lib/crop', async (importOriginal) => ({
   ...(await importOriginal()),
   loadImage: vi.fn(async () => ({ naturalWidth: 2000, naturalHeight: 1500, src: 'blob:photo' })),
-  cropToBlob: vi.fn(async () => new Blob(['jpeg'], { type: 'image/jpeg' })),
+  prepareUpload: vi.fn(async (file) => file),
 }));
 
 import Categories from './Categories';
@@ -334,7 +334,7 @@ describe('RecipeForm', () => {
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 
-  it('opens the crop dialog for a chosen photo and uploads the cropped result after saving', async () => {
+  it('uploads the whole photo together with the crop chosen in the dialog', async () => {
     const calls = mockApi({
       'GET categories': cats, 'POST recipes': { ...detail(), id: 7 },
       'POST recipes/7/image': { img: '/uploads/x.webp' }, 'GET recipes': [], 'GET recipes/7': detail(),
@@ -344,33 +344,99 @@ describe('RecipeForm', () => {
     renderApp(<RecipeForm />, { path: '/receitas/nova', route: '/receitas/nova' });
     await screen.findByRole('option', { name: 'Doces' });
     await userEvent.type(screen.getByLabelText('Nome da receita'), 'Pudim');
-    fireEvent.change(document.getElementById('foto'), {
-      target: { files: [new File(['x'], 'p.png', { type: 'image/png' })] },
-    });
+    const picked = new File(['whole photo'], 'p.png', { type: 'image/png' });
+    fireEvent.change(document.getElementById('foto'), { target: { files: [picked] } });
     // nothing is uploaded until the user adjusts and confirms the crop
     const dialog = await screen.findByRole('dialog', { name: 'Ajustar a foto' });
     expect(calls.some((c) => c.path === 'recipes/7/image')).toBe(false);
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Usar esta foto' })).toBeEnabled());
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Usar esta foto' }));
+    const ok = within(dialog).getByRole('button', { name: 'Usar este recorte' });
+    await waitFor(() => expect(ok).toBeEnabled());
+    await userEvent.click(ok);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByRole('button', { name: 'Ajustar recorte da foto' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Salvar receita' }));
     await screen.findByText('página da receita');
     const upload = calls.find((c) => c.path === 'recipes/7/image');
-    expect(upload.body).toBeInstanceOf(FormData);
-    expect(upload.body.get('image').name).toBe('foto.jpg');
-    expect(upload.body.get('image').type).toBe('image/jpeg');
+    expect(upload.body.get('image')).toBe(picked); // the picture itself, not a cut-out
+    const sent = JSON.parse(upload.body.get('crop'));
+    expect(Object.keys(sent).sort()).toEqual(['w', 'x', 'y']);
+    expect(sent.w).toBeCloseTo(0.82, 2); // starts a little inside the picture
+  });
+
+  it('the crop can be adjusted again before saving', async () => {
+    const calls = mockApi({
+      'GET categories': cats, 'POST recipes': { ...detail(), id: 7 }, 'POST recipes/7/image': {},
+      'GET recipes': [], 'GET recipes/7': detail(),
+    });
+    URL.createObjectURL = () => 'blob:preview';
+    URL.revokeObjectURL = () => {};
+    renderApp(<RecipeForm />, { path: '/receitas/nova', route: '/receitas/nova' });
+    await screen.findByRole('option', { name: 'Doces' });
+    await userEvent.type(screen.getByLabelText('Nome da receita'), 'Pudim');
+    fireEvent.change(document.getElementById('foto'), { target: { files: [new File(['x'], 'p.png', { type: 'image/png' })] } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Usar este recorte' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Ajustar recorte da foto' }));
+    const stage = await screen.findByRole('group');
+    for (let i = 0; i < 5; i += 1) fireEvent.keyDown(stage, { key: '-' }); // smaller box
+    await userEvent.click(screen.getByRole('button', { name: 'Usar este recorte' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar receita' }));
+    await screen.findByText('página da receita');
+    expect(JSON.parse(calls.find((c) => c.path === 'recipes/7/image').body.get('crop')).w).toBeLessThan(0.8);
   });
 
   it('cancelling the crop dialog keeps the form without a photo', async () => {
     mockApi({ 'GET categories': cats });
     renderApp(<RecipeForm />, { path: '/receitas/nova', route: '/receitas/nova' });
     await screen.findByRole('option', { name: 'Doces' });
-    fireEvent.change(document.getElementById('foto'), {
-      target: { files: [new File(['x'], 'p.png', { type: 'image/png' })] },
-    });
+    fireEvent.change(document.getElementById('foto'), { target: { files: [new File(['x'], 'p.png', { type: 'image/png' })] } });
     await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ajustar recorte da foto' })).toBeNull();
+  });
+
+  it('re-adjusts the crop of a saved photo without uploading it again', async () => {
+    const saved = detail({ img: '/uploads/a.webp', imgOriginal: '/uploads/a-o.webp', crop: { x: 0.1, y: 0, w: 0.5 } });
+    const calls = mockApi({
+      'GET categories': cats, 'GET recipes/1': saved, 'PUT recipes/1': saved,
+      'PUT recipes/1/image/crop': {}, 'GET recipes': [],
+    });
+    renderApp(<RecipeForm />, { path: '/receitas/1/editar', route: '/receitas/:id/editar' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Ajustar recorte da foto' }));
+    const stage = await screen.findByRole('group');
+    fireEvent.keyDown(stage, { key: '-' });
+    fireEvent.keyDown(stage, { key: '-' });
+    await userEvent.click(screen.getByRole('button', { name: 'Usar este recorte' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar receita' }));
+    await screen.findByText('página da receita');
+    const put = calls.find((c) => c.method === 'PUT' && c.path === 'recipes/1/image/crop');
+    expect(put.body.w).toBeCloseTo(0.5 * 0.93 * 0.93, 2);
+    expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/image'))).toBe(false); // no re-upload
+  });
+
+  it('a saved photo whose crop was not touched sends nothing for the photo', async () => {
+    const saved = detail({ img: '/uploads/a.webp', imgOriginal: '/uploads/a-o.webp', crop: { x: 0, y: 0, w: 1 } });
+    const calls = mockApi({ 'GET categories': cats, 'GET recipes/1': saved, 'PUT recipes/1': saved, 'GET recipes': [] });
+    renderApp(<RecipeForm />, { path: '/receitas/1/editar', route: '/receitas/:id/editar' });
+    await screen.findByRole('button', { name: 'Ajustar recorte da foto' });
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar receita' }));
+    await screen.findByText('página da receita');
+    expect(calls.some((c) => c.path.includes('/image'))).toBe(false);
+  });
+
+  it('the photo has two hover actions: replace it (upload) and adjust the crop (pencil)', async () => {
+    const saved = detail({ img: '/uploads/a.webp', imgOriginal: '/uploads/a-o.webp', crop: { x: 0, y: 0, w: 1 } });
+    mockApi({ 'GET categories': cats, 'GET recipes/1': saved });
+    renderApp(<RecipeForm />, { path: '/receitas/1/editar', route: '/receitas/:id/editar' });
+    const area = (await screen.findByRole('button', { name: 'Ajustar recorte da foto' })).closest('.drop-actions');
+    expect(within(area).getByLabelText('Trocar foto')).toHaveAttribute('for', 'foto');
+    expect(within(area).getByRole('button', { name: 'Ajustar recorte da foto' })).toBeInTheDocument();
+    expect(screen.queryByText('Adicionar foto')).toBeNull(); // the big add-photo prompt is only for empty recipes
+  });
+
+  it('an old photo without a stored original can only be replaced, not adjusted', async () => {
+    mockApi({ 'GET categories': cats, 'GET recipes/1': detail({ img: '/uploads/old.webp', imgOriginal: null, crop: null }) });
+    renderApp(<RecipeForm />, { path: '/receitas/1/editar', route: '/receitas/:id/editar' });
+    expect(await screen.findByAltText('Foto atual')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ajustar recorte da foto' })).toBeNull();
   });
 

@@ -70,3 +70,9 @@ export const TrashIcon = ({ size = 18 }) => (
     <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3" />
   </svg>
 );
+
+export const UploadIcon = ({ size = 18 }) => (
+  <svg {...base} width={size} height={size} viewBox="0 0 24 24" strokeWidth="1.8">
+    <path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+  </svg>
+);

@@ -122,17 +122,50 @@ img { max-width: 100%; }
 }
 
 /* ---------- photo crop dialog ---------- */
-.crop-modal { max-width: 560px; }
-.crop-frame { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 8px; background: #E8D9BF; border: 2px solid var(--card-line); touch-action: none; cursor: grab; user-select: none; }
-.crop-frame:active { cursor: grabbing; }
-.crop-frame img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; will-change: transform; }
-.crop-grid { position: absolute; inset: 0; pointer-events: none; background:
+.crop-modal { max-width: 720px; }
+.crop-wrap { display: flex; justify-content: center; }
+.crop-stage { position: relative; flex: none; overflow: hidden; border-radius: 6px; background: #1b211e; touch-action: none; user-select: none; cursor: crosshair; }
+.crop-stage img { display: block; width: 100%; height: 100%; max-width: none; pointer-events: none; }
+.crop-box { position: absolute; cursor: move; border: 1px solid rgba(255, 255, 255, 0.9); }
+.crop-shade { position: absolute; background: rgba(12, 16, 14, 0.62); pointer-events: none; }
+.crop-handle { position: absolute; touch-action: none; width: 30px; height: 30px; }
+.crop-handle::before { content: ''; position: absolute; left: 50%; top: 50%; background: rgba(255, 255, 255, 0.92); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.22); }
+/* corners: a small dot */
+.crop-handle.nw, .crop-handle.ne, .crop-handle.sw, .crop-handle.se { margin: -15px; }
+.crop-handle.nw::before, .crop-handle.ne::before, .crop-handle.sw::before, .crop-handle.se::before { width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; }
+.crop-handle.nw { left: 0; top: 0; cursor: nwse-resize; }
+.crop-handle.ne { right: 0; top: 0; cursor: nesw-resize; }
+.crop-handle.sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.crop-handle.se { right: 0; bottom: 0; cursor: nwse-resize; }
+/* sides: a short dash in the middle */
+.crop-handle.n, .crop-handle.s { left: 50%; width: 48px; height: 22px; margin-left: -24px; }
+.crop-handle.e, .crop-handle.w { top: 50%; width: 22px; height: 48px; margin-top: -24px; }
+.crop-handle.n { top: -11px; cursor: ns-resize; }
+.crop-handle.s { bottom: -11px; cursor: ns-resize; }
+.crop-handle.e { right: -11px; cursor: ew-resize; }
+.crop-handle.w { left: -11px; cursor: ew-resize; }
+.crop-handle.n::before, .crop-handle.s::before { width: 20px; height: 3px; margin: -1.5px -10px; border-radius: 2px; }
+.crop-handle.e::before, .crop-handle.w::before { width: 3px; height: 20px; margin: -10px -1.5px; border-radius: 2px; }
+@media (pointer: coarse) {
+  .crop-handle.nw, .crop-handle.ne, .crop-handle.sw, .crop-handle.se { width: 44px; height: 44px; margin: -22px; }
+  .crop-handle.n, .crop-handle.s { width: 64px; height: 36px; margin-left: -32px; }
+  .crop-handle.e, .crop-handle.w { width: 36px; height: 64px; margin-top: -32px; }
+  .crop-handle.n { top: -18px; } .crop-handle.s { bottom: -18px; } .crop-handle.e { right: -18px; } .crop-handle.w { left: -18px; }
+}
+.cropped-preview { position: absolute; inset: 0; overflow: hidden; }
+.drop .cropped-preview img { position: absolute; width: auto; height: auto; max-width: none; object-fit: fill; }
+.crop-grid { position: absolute; inset: 0; pointer-events: none; opacity: 0.45; background:
   linear-gradient(to right, transparent calc(33.33% - 0.5px), rgba(255,255,255,.55) calc(33.33% - 0.5px), rgba(255,255,255,.55) calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px), transparent calc(66.66% - 0.5px), rgba(255,255,255,.55) calc(66.66% - 0.5px), rgba(255,255,255,.55) calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px)),
   linear-gradient(to bottom, transparent calc(33.33% - 0.5px), rgba(255,255,255,.55) calc(33.33% - 0.5px), rgba(255,255,255,.55) calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px), transparent calc(66.66% - 0.5px), rgba(255,255,255,.55) calc(66.66% - 0.5px), rgba(255,255,255,.55) calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px)); }
-.crop-zoom { display: flex; align-items: center; gap: 14px; font-weight: 600; font-size: 15px; margin-top: 6px; }
-.crop-zoom input { flex: 1; accent-color: var(--rust); }
-.crop-hint { margin: 0; }
-.crop-redo { align-self: flex-start; margin-top: -8px; padding: 4px 0; }
+
+/* ---------- photo on the form: hover actions ---------- */
+.drop-area { position: relative; }
+.drop-area .drop.has { cursor: default; }
+.drop-actions { position: absolute; right: 10px; top: 10px; display: flex; gap: 8px; opacity: 0; transition: opacity 0.18s ease; }
+.drop:hover .drop-actions, .drop:focus-within .drop-actions, .drop-actions:focus-within { opacity: 1; }
+@media (hover: none) { .drop-actions { opacity: 1; } }
+.icon-btn { width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 999px; background: rgba(31, 38, 34, 0.82); color: var(--chalk); cursor: pointer; backdrop-filter: blur(2px); }
+.icon-btn:hover { background: var(--board); }
 
 /* ---------- login dialog ---------- */
 @keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }

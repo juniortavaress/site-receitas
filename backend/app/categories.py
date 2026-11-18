@@ -43,3 +43,42 @@ def create_category():
     except INTEGRITY_ERRORS:
         return jsonify(error="category already exists"), 409
     return jsonify(id=new_id, slug=slug, name=name, count=0, img=None), 201
+
+
+def _clean_name(raw):
+    name = (raw or "").strip()
+    slug = slugify(name)
+    return (name, slug) if slug and len(name) <= 40 else (None, None)
+
+
+@bp.put("/api/categories/<int:cid>")
+@admin_required
+def rename_category(cid):
+    name, slug = _clean_name((request.get_json(silent=True) or {}).get("name"))
+    if not name:
+        return jsonify(error="invalid name"), 422
+    db = get_db()
+    if not db.execute("SELECT 1 FROM categories WHERE id = ?", (cid,)).fetchone():
+        return jsonify(error="not found"), 404
+    try:
+        with db:
+            db.execute("UPDATE categories SET name = ?, slug = ? WHERE id = ?", (name, slug, cid))
+    except INTEGRITY_ERRORS:
+        return jsonify(error="category already exists"), 409
+    return jsonify(id=cid, slug=slug, name=name)
+
+
+@bp.delete("/api/categories/<int:cid>")
+@admin_required
+def delete_category(cid):
+    """Only empty categories can go, and the last one always stays so recipes can still be created."""
+    db = get_db()
+    if not db.execute("SELECT 1 FROM categories WHERE id = ?", (cid,)).fetchone():
+        return jsonify(error="not found"), 404
+    if db.execute("SELECT COUNT(*) AS n FROM recipes WHERE category_id = ?", (cid,)).fetchone()["n"]:
+        return jsonify(error="category has recipes"), 409
+    if db.execute("SELECT COUNT(*) AS n FROM categories").fetchone()["n"] <= 1:
+        return jsonify(error="keep at least one category"), 409
+    with db:
+        db.execute("DELETE FROM categories WHERE id = ?", (cid,))
+    return "", 204

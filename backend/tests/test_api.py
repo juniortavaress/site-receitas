@@ -176,6 +176,53 @@ def test_create_category(client):
     assert client.post("/api/recipes", json={**RECIPE, "category": "Saladas"}).status_code == 201
 
 
+def _cat_id(client, slug):
+    return next(c["id"] for c in client.get("/api/categories").get_json() if c["slug"] == slug)
+
+
+def test_rename_category_updates_slug_and_recipes(client, recipe):
+    cid = _cat_id(client, "doces")
+    r = client.put(f"/api/categories/{cid}", json={"name": "Sobremesas Doces"})
+    assert r.status_code == 200 and r.get_json() == {"id": cid, "slug": "sobremesas-doces", "name": "Sobremesas Doces"}
+    assert client.get(f"/api/recipes/{recipe['id']}").get_json()["catName"] == "Sobremesas Doces"
+    assert [c["name"] for c in client.get("/api/categories").get_json()][0] == "Sobremesas Doces"
+    # the recipe form sends the category slug, so saving the recipe again keeps working
+    assert client.put(f"/api/recipes/{recipe['id']}", json={**RECIPE, "category": "sobremesas-doces"}).status_code == 200
+
+
+def test_rename_category_validation(client, anon):
+    cid = _cat_id(client, "doces")
+    assert client.put(f"/api/categories/{cid}", json={"name": "Massas"}).status_code == 409  # taken by another category
+    assert client.put(f"/api/categories/{cid}", json={"name": "   "}).status_code == 422
+    assert client.put(f"/api/categories/{cid}", json={"name": "x" * 41}).status_code == 422
+    assert client.put("/api/categories/999", json={"name": "Nova"}).status_code == 404
+    assert client.put(f"/api/categories/{cid}", json={"name": "Doces"}).status_code == 200  # same name is fine
+    assert anon.put(f"/api/categories/{cid}", json={"name": "Hack"}).status_code == 401
+
+
+def test_delete_category_only_when_empty(client, anon, recipe):
+    doces = _cat_id(client, "doces")
+    assert client.delete(f"/api/categories/{doces}").status_code == 409  # has the recipe
+    assert client.get("/api/categories").get_json()[0]["count"] == 1
+    lanches = _cat_id(client, "lanches")
+    assert anon.delete(f"/api/categories/{lanches}").status_code == 401
+    assert client.delete(f"/api/categories/{lanches}").status_code == 204
+    assert "lanches" not in [c["slug"] for c in client.get("/api/categories").get_json()]
+    assert client.delete(f"/api/categories/{lanches}").status_code == 404
+    # once its recipes are gone, the category can be deleted
+    client.delete(f"/api/recipes/{recipe['id']}")
+    assert client.delete(f"/api/categories/{doces}").status_code == 204
+
+
+def test_the_last_category_cannot_be_deleted(client):
+    for c in client.get("/api/categories").get_json()[:-1]:
+        assert client.delete(f"/api/categories/{c['id']}").status_code == 204
+    last = client.get("/api/categories").get_json()
+    assert len(last) == 1
+    r = client.delete(f"/api/categories/{last[0]['id']}")
+    assert r.status_code == 409 and "at least one" in r.get_json()["error"]
+
+
 # ---------- shopping ----------
 def test_shopping_flow(client, recipe):
     rid = recipe["id"]

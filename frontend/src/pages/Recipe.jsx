@@ -30,7 +30,6 @@ export default function Recipe() {
       <Layout>
         <div className="wrap page">
           <Loading error={error && error.status !== 404} empty="Receita não encontrada." />
-          <Link to="/">← Voltar para receitas</Link>
         </div>
       </Layout>
     );
@@ -73,7 +72,6 @@ function RecipeView({ r }) {
   const hero = (
     <section className="wrap hero hero-recipe">
       <div className="hero-text">
-        <Link to="/" className="back">← Voltar para receitas</Link>
         <p className="kicker">{r.catName.toLowerCase()}</p>
         <h1 className="title big">{r.name}</h1>
         <div className="stats">

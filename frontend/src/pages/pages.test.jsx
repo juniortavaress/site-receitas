@@ -205,6 +205,81 @@ describe('Categories', () => {
   });
 });
 
+describe('Categories: rename and delete', () => {
+  const empty = [
+    { id: 1, slug: 'doces', name: 'Doces', count: 2, img: null },
+    { id: 2, slug: 'peixes', name: 'Peixes', count: 0, img: null },
+  ];
+
+  it('renames a category and refreshes the list', async () => {
+    let name = 'Doces';
+    const calls = mockApi({
+      'GET categories': () => [{ ...empty[0], name }, empty[1]],
+      'GET recipes': [],
+      'PUT categories/1': (_p, body) => { name = body.name; return { id: 1, slug: 'x', name }; },
+    });
+    renderApp(<Categories />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar Doces' }));
+    const input = screen.getByLabelText('Nome da categoria');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Sobremesas');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Sobremesas')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'PUT').body).toEqual({ name: 'Sobremesas' });
+  });
+
+  it('shows a message when the new name already exists, and Cancelar leaves it untouched', async () => {
+    mockApi({ 'GET categories': empty, 'PUT categories/1': new Response(JSON.stringify({ error: 'x' }), { status: 409 }) });
+    renderApp(<Categories />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar Doces' }));
+    const input = screen.getByLabelText('Nome da categoria');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Peixes');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Já existe uma categoria com esse nome.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByText('Doces')).toBeInTheDocument();
+  });
+
+  it('can only delete a category that has no recipes', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let list = empty;
+    const calls = mockApi({
+      'GET categories': () => list, 'GET recipes': [],
+      'DELETE categories/2': () => { list = [empty[0]]; return null; },
+    });
+    renderApp(<Categories />);
+    expect(await screen.findByRole('button', { name: 'Apagar Doces' })).toBeDisabled(); // has recipes
+    expect(screen.getByRole('button', { name: 'Apagar Doces' })).toHaveAttribute('title', 'Só dá para apagar categorias sem receitas');
+    await userEvent.click(screen.getByRole('button', { name: 'Apagar Peixes' }));
+    await waitFor(() => expect(screen.queryByText('Peixes')).toBeNull());
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === 'categories/2')).toBe(true);
+  });
+
+  it('does not delete when the confirmation is declined', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const calls = mockApi({ 'GET categories': empty });
+    renderApp(<Categories />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Apagar Peixes' }));
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+  });
+
+  it('explains when the server refuses to delete', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    mockApi({ 'GET categories': empty, 'DELETE categories/2': new Response(JSON.stringify({ error: 'category has recipes' }), { status: 409 }) });
+    renderApp(<Categories />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Apagar Peixes' }));
+    expect(await screen.findByText('Só dá para apagar categorias sem receitas.')).toBeInTheDocument();
+  });
+
+  it('visitors see no edit or delete buttons', async () => {
+    mockApi({ 'GET categories': empty }, { admin: false });
+    renderApp(<Categories />);
+    await screen.findByText('Peixes');
+    expect(screen.queryByRole('button', { name: /Editar|Apagar/ })).toBeNull();
+  });
+});
+
 describe('Recipe', () => {
   const routes = { 'GET recipes/1': detail() };
 

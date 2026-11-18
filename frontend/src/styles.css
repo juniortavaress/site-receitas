@@ -118,7 +118,8 @@ img { max-width: 100%; }
 .fav-btn.card-act:hover { background: #fff; color: var(--rust-dark); }
 @media (hover: hover) {
   .card-act { opacity: 0; transform: translateY(-4px); }
-  .card:hover .card-act, .card:focus-within .card-act { opacity: 1; transform: none; }
+  .card:hover .card-act, .card:focus-within .card-act,
+  .cat-item:hover .card-act, .cat-item:focus-within .card-act { opacity: 1; transform: none; }
 }
 
 /* ---------- photo crop dialog ---------- */
@@ -182,6 +183,13 @@ img { max-width: 100%; }
 .cat-card .ph { aspect-ratio: 16 / 10; }
 .cat-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .cat-name { font-family: var(--serif); font-size: 26px; font-weight: 600; }
+.cat-item { position: relative; }
+.cat-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cat-edit input { flex: 1 1 140px; min-width: 0; font-family: var(--serif); font-size: 22px; font-weight: 600; padding: 6px 2px; border: 0; border-bottom: 1.5px solid var(--line); background: transparent; color: var(--ink); outline: none; }
+.cat-edit .pill { padding: 8px 14px; font-size: 14px; }
+.cat-item .card-actions { position: absolute; top: 12px; right: 12px; }
+.fav-btn.card-act:disabled { opacity: 0.35; cursor: not-allowed; }
+@media (hover: none), (max-width: 720px) { .card-actions.always .card-act { display: flex; opacity: 1; transform: none; } }
 .cat-new { color: var(--brown); border: 1.5px dashed var(--line); border-radius: 6px; background: transparent; aspect-ratio: 16 / 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; }
 .cat-new span[aria-hidden] { font-size: 32px; line-height: 1; }
 .cat-new b { font-size: 16px; }

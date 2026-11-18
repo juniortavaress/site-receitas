@@ -1,4 +1,5 @@
 import io
+import os
 
 import pytest
 from PIL import Image
@@ -20,10 +21,25 @@ RECIPE = {
 }
 
 
+# Run the whole suite against Postgres too:  TEST_DATABASE_URL=postgresql://... pytest
+PG_URL = os.environ.get("TEST_DATABASE_URL")
+
+
+def _reset_postgres():
+    import psycopg
+    with psycopg.connect(PG_URL, autocommit=True) as conn:
+        conn.execute("DROP TABLE IF EXISTS shopping, recipes, categories CASCADE")
+
+
 @pytest.fixture
 def app(tmp_path):
     auth._failures.clear()
+    extra = {}
+    if PG_URL:
+        _reset_postgres()
+        extra["DATABASE_URL"] = PG_URL
     return create_app({
+        **extra,
         "TESTING": True,
         "ADMIN_PASSWORD": PASSWORD,
         "SECRET_KEY": "test",

@@ -222,3 +222,7 @@ def test_spa_fallback_and_unknown_api(app, anon):
 
 def test_frontend_not_built(anon):
     assert anon.get("/").status_code == 404
+
+
+def test_health_is_public_and_cheap(anon):
+    assert anon.get("/api/health").get_json() == {"ok": True}

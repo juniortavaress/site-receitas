@@ -15,6 +15,7 @@ Dê dois cliques em `start-local.bat` (precisa de Python instalado). Ele prepara
 
 ```bash
 cd backend  && python -m pytest          # testes (API, auth, upload, parser de ingredientes)
+# mesmo conjunto contra Postgres: TEST_DATABASE_URL=postgresql://... python -m pytest
 cd frontend && npm test                  # 32 testes (páginas e fluxos)
 ```
 
@@ -23,7 +24,9 @@ cd frontend && npm test                  # 32 testes (páginas e fluxos)
 | Variável | Obrigatória | Função |
 |---|---|---|
 | `ADMIN_PASSWORD` | **sim** | Senha para criar/editar. Sem ela, toda escrita responde 503. |
-| `DATA_DIR` | não (`backend/data`) | Onde ficam o SQLite e as fotos. |
+| `DATABASE_URL` | produção | URI do Postgres (Supabase, "Session pooler"). Vazio = SQLite local. |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_BUCKET` | produção | Fotos no Supabase Storage (bucket público). Vazio = fotos no disco local. |
+| `DATA_DIR` | não (`backend/data`) | Onde ficam o SQLite e as fotos locais. |
 | `SECRET_KEY` | não | Assina o cookie de sessão; se vazio é derivada de `ADMIN_PASSWORD`. |
 | `TRUST_PROXY` | não | Use `1` atrás de proxy para confiar nos headers (HTTPS, IP real). |
 

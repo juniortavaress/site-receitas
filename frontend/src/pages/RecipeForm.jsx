@@ -142,7 +142,6 @@ function Form({ id, initial, currentImg }) {
 
   const hero = (
     <section className="wrap hero-simple">
-      <Link to={id ? `/receitas/${id}` : '/'} className="back">← Cancelar</Link>
       <h1 className="title">{id ? 'Editar receita' : 'Nova receita'}</h1>
     </section>
   );

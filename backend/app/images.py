@@ -173,6 +173,11 @@ def recrop(orig_token: str, crop: dict) -> tuple[str, dict]:
     return token, normalize(box, original.size)
 
 
+def adopt_as_original(token: str) -> None:
+    """Photos saved before originals were kept: use the current 4:3 picture as the original from now on."""
+    _save_all({f"{token}-o.webp": storage().read(f"{token}.webp")})
+
+
 def remove_display(token: str | None) -> None:
     """Delete only the cropped files (best effort: a failing storage must never block editing)."""
     if not token:

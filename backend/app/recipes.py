@@ -195,22 +195,27 @@ def adjust_crop(rid):
     row = _fetch(rid)
     if not row:
         return _error("not found", 404)
-    if not row["image_orig"]:
-        return _error("this photo has no stored original; upload it again to adjust the crop", 409)
+    if not row["image"]:
+        return _error("this recipe has no photo", 409)
+    orig = row["image_orig"]
     try:
         crop = images.parse_crop(request.get_json(silent=True))
         if crop is None:
             return _error("crop is required")
-        token, crop = images.recrop(row["image_orig"], crop)
+        if not orig:  # an older photo: its current picture becomes the stored original
+            images.adopt_as_original(row["image"])
+            orig = row["image"]
+        token, crop = images.recrop(orig, crop)
     except images.ImageError as e:
         return _error(str(e))
     except StorageError:
         return _error("photo storage is unavailable, try again", 502)
     db = get_db()
     with db:
-        db.execute("UPDATE recipes SET image = ?, image_crop = ? WHERE id = ?", (token, json.dumps(crop), rid))
+        db.execute("UPDATE recipes SET image = ?, image_orig = ?, image_crop = ? WHERE id = ?",
+                   (token, orig, json.dumps(crop), rid))
     images.remove_display(row["image"])
-    return jsonify(_photo_payload(token, row["image_orig"], crop))
+    return jsonify(_photo_payload(token, orig, crop))
 
 
 @bp.delete("/api/recipes/<int:rid>/image")

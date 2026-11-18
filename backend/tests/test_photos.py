@@ -107,7 +107,7 @@ def test_adjusting_the_crop_reuses_the_stored_original(client, recipe, app):
 
 def test_adjusting_the_crop_validates_and_requires_login(client, anon, recipe):
     rid = recipe["id"]
-    assert client.put(f"/api/recipes/{rid}/image/crop", json={"x": 0, "y": 0, "w": 0.5}).status_code == 409  # no photo yet
+    assert client.put(f"/api/recipes/{rid}/image/crop", json={"x": 0, "y": 0, "w": 0.5}).status_code == 409  # no photo at all
     upload(client, rid)
     assert client.put(f"/api/recipes/{rid}/image/crop", json={"x": 0, "y": 0, "w": 9}).status_code == 422
     assert client.put(f"/api/recipes/{rid}/image/crop", json={}).status_code == 422
@@ -115,16 +115,45 @@ def test_adjusting_the_crop_validates_and_requires_login(client, anon, recipe):
     assert anon.put(f"/api/recipes/{rid}/image/crop", json={"x": 0, "y": 0, "w": 0.5}).status_code == 401
 
 
-def test_photos_without_a_stored_original_still_work(client, recipe, app):
-    """Photos uploaded before originals were kept: shown normally, but cannot be re-cropped."""
+def make_legacy(app, rid):
+    """Simulate a photo saved before originals were kept: only the cropped files exist."""
     from app.db import get_db
     with app.app_context():
         db = get_db()
+        token = db.execute("SELECT image FROM recipes WHERE id = ?", (rid,)).fetchone()["image"]
         with db:
-            db.execute("UPDATE recipes SET image = 'legacy' WHERE id = ?", (recipe["id"],))
+            db.execute("UPDATE recipes SET image_orig = NULL, image_crop = NULL WHERE id = ?", (rid,))
+    os.remove(os.path.join(app.config["UPLOAD_DIR"], f"{token}-o.webp"))
+    return token
+
+
+def test_older_photos_are_shown_normally(client, recipe, app):
+    upload(client, recipe["id"])
+    make_legacy(app, recipe["id"])
     detail = client.get(f"/api/recipes/{recipe['id']}").get_json()
-    assert detail["img"].endswith("legacy.webp") and detail["imgOriginal"] is None and detail["crop"] is None
-    assert client.put(f"/api/recipes/{recipe['id']}/image/crop", json={"x": 0, "y": 0, "w": 0.5}).status_code == 409
+    assert detail["img"] and detail["imgOriginal"] is None and detail["crop"] is None
+
+
+def test_older_photos_can_still_be_adjusted_using_their_current_picture(client, recipe, app):
+    upload(client, recipe["id"], scene((1600, 1200), (100, 100, 500, 500)))
+    old = make_legacy(app, recipe["id"])
+    r = client.put(f"/api/recipes/{recipe['id']}/image/crop", json={"x": 0.2, "y": 0.2, "w": 0.5})
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["imgOriginal"] and body["crop"]["w"] == 0.5
+    assert body["img"] != f"/uploads/{old}.webp"  # new name for the new crop
+    detail = client.get(f"/api/recipes/{recipe['id']}").get_json()
+    assert detail["imgOriginal"] == body["imgOriginal"]  # from now on it behaves like any other photo
+    assert opened(app, body["imgOriginal"]).size[0] > 0 and len(files(app)) == 3
+    # and it can be adjusted again
+    assert client.put(f"/api/recipes/{recipe['id']}/image/crop", json={"x": 0, "y": 0, "w": 1}).status_code == 200
+
+
+def test_adjusting_an_older_photo_whose_file_is_gone_reports_the_problem(client, recipe, app):
+    upload(client, recipe["id"])
+    token = make_legacy(app, recipe["id"])
+    os.remove(os.path.join(app.config["UPLOAD_DIR"], f"{token}.webp"))
+    assert client.put(f"/api/recipes/{recipe['id']}/image/crop", json={"x": 0, "y": 0, "w": 0.5}).status_code == 502
 
 
 def test_replacing_and_deleting_clean_every_file(client, recipe, app):

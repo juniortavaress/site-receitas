@@ -1,24 +1,40 @@
 """Photo handling: validate, auto-rotate, store a full-size and a thumbnail WebP."""
-import os
+import io
+import logging
 import secrets
 
+from flask import current_app
 from PIL import Image, ImageOps, UnidentifiedImageError
+
+from .storage import StorageError
 
 FULL_WIDTH = 1200
 THUMB_WIDTH = 480
+log = logging.getLogger(__name__)
 
 
 class ImageError(ValueError):
     pass
 
 
-def _save(img: Image.Image, path: str, width: int, quality: int) -> None:
+def _webp(img: Image.Image, width: int, quality: int) -> bytes:
     copy = img.copy()
     copy.thumbnail((width, width * 3), Image.LANCZOS)
-    copy.save(path, "WEBP", quality=quality, method=4)
+    buf = io.BytesIO()
+    copy.save(buf, "WEBP", quality=quality, method=4)
+    return buf.getvalue()
 
 
-def store(stream, upload_dir: str) -> str:
+def storage():
+    return current_app.extensions["storage"]
+
+
+def url(name, thumb: bool = False):
+    """Public URL of a stored photo (or None when the recipe has no photo)."""
+    return storage().url(f"{name}{'-t' if thumb else ''}.webp") if name else None
+
+
+def store(stream) -> str:
     """Process an uploaded file object and return the base name of the stored image."""
     try:
         img = Image.open(stream)
@@ -28,18 +44,24 @@ def store(stream, upload_dir: str) -> str:
         img = ImageOps.exif_transpose(img).convert("RGB")
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, SyntaxError):
         raise ImageError("invalid image")
-    os.makedirs(upload_dir, exist_ok=True)
     name = secrets.token_hex(8)
-    _save(img, os.path.join(upload_dir, f"{name}.webp"), FULL_WIDTH, 82)
-    _save(img, os.path.join(upload_dir, f"{name}-t.webp"), THUMB_WIDTH, 75)
+    files = {f"{name}.webp": _webp(img, FULL_WIDTH, 82), f"{name}-t.webp": _webp(img, THUMB_WIDTH, 75)}
+    saved = []
+    try:
+        for fname, data in files.items():
+            storage().save(fname, data)
+            saved.append(fname)
+    except StorageError:
+        storage().delete(saved)
+        raise
     return name
 
 
-def remove(name: str | None, upload_dir: str) -> None:
+def remove(name: str | None) -> None:
+    """Best effort: a failing storage must never block editing or deleting a recipe."""
     if not name:
         return
-    for suffix in (".webp", "-t.webp"):
-        try:
-            os.remove(os.path.join(upload_dir, name + suffix))
-        except OSError:
-            pass
+    try:
+        storage().delete([f"{name}.webp", f"{name}-t.webp"])
+    except StorageError:
+        log.warning("could not delete photo %s", name)

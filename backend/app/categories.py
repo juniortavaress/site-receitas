@@ -1,9 +1,8 @@
-import sqlite3
-
 from flask import Blueprint, jsonify, request
 
 from .auth import admin_required
-from .db import get_db
+from . import images
+from .db import INTEGRITY_ERRORS, get_db
 from .http import json_etag
 from .parsing import slugify
 
@@ -21,7 +20,7 @@ GROUP BY c.id ORDER BY c.id
 def _row(r) -> dict:
     return {
         "id": r["id"], "slug": r["slug"], "name": r["name"], "count": r["count"],
-        "img": f"/uploads/{r['image']}-t.webp" if r["image"] else None,
+        "img": images.url(r["image"], thumb=True),
     }
 
 
@@ -40,7 +39,7 @@ def create_category():
     db = get_db()
     try:
         with db:
-            cur = db.execute("INSERT INTO categories (slug, name) VALUES (?, ?)", (slug, name))
-    except sqlite3.IntegrityError:
+            new_id = db.insert("INSERT INTO categories (slug, name) VALUES (?, ?)", (slug, name))
+    except INTEGRITY_ERRORS:
         return jsonify(error="category already exists"), 409
-    return jsonify(id=cur.lastrowid, slug=slug, name=name, count=0, img=None), 201
+    return jsonify(id=new_id, slug=slug, name=name, count=0, img=None), 201

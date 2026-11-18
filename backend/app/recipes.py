@@ -1,11 +1,12 @@
 import json
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, jsonify, request
 
 from . import images
 from .auth import admin_required
 from .db import get_db
 from .http import json_etag
+from .storage import StorageError
 from .parsing import ValidationError, build_search, clean_recipe, normalize, slugify
 
 bp = Blueprint("recipes", __name__)
@@ -23,10 +24,6 @@ FROM recipes r JOIN categories c ON c.id = r.category_id
 """
 
 
-def _img(name, thumb=False):
-    return f"/uploads/{name}{'-t' if thumb else ''}.webp" if name else None
-
-
 def _summary(row) -> dict:
     return {
         "id": row["id"],
@@ -36,14 +33,14 @@ def _summary(row) -> dict:
         "time": row["time"],
         "serves": f"{row['serves_n']} {row['serves_unit']}",
         "fav": bool(row["fav"]),
-        "img": _img(row["image"], thumb=True),
+        "img": images.url(row["image"], thumb=True),
     }
 
 
 def _detail(row) -> dict:
     out = _summary(row)
     out.update(
-        img=_img(row["image"]),
+        img=images.url(row["image"]),
         servesN=row["serves_n"],
         servesUnit=row["serves_unit"],
         difficulty=row["difficulty"],
@@ -102,10 +99,9 @@ def _write(rid, data):
     db = get_db()
     with db:
         if rid is None:
-            cur = db.execute(
+            return db.insert(
                 "INSERT INTO recipes (name, category_id, time, serves_n, serves_unit, difficulty,"
                 " sections, steps, nutrition, search) VALUES (?,?,?,?,?,?,?,?,?,?)", values)
-            return cur.lastrowid
         db.execute(
             "UPDATE recipes SET name=?, category_id=?, time=?, serves_n=?, serves_unit=?,"
             " difficulty=?, sections=?, steps=?, nutrition=?, search=? WHERE id=?", values + (rid,))
@@ -143,7 +139,7 @@ def delete_recipe(rid):
     db = get_db()
     with db:
         db.execute("DELETE FROM recipes WHERE id = ?", (rid,))
-    images.remove(row["image"], current_app.config["UPLOAD_DIR"])
+    images.remove(row["image"])
     return "", 204
 
 
@@ -170,16 +166,17 @@ def upload_image(rid):
     file = request.files.get("image")
     if not file:
         return _error("image file is required")
-    upload_dir = current_app.config["UPLOAD_DIR"]
     try:
-        name = images.store(file.stream, upload_dir)
+        name = images.store(file.stream)
     except images.ImageError as e:
         return _error(str(e))
+    except StorageError:
+        return _error("photo storage is unavailable, try again", 502)
     db = get_db()
     with db:
         db.execute("UPDATE recipes SET image = ? WHERE id = ?", (name, rid))
-    images.remove(row["image"], upload_dir)
-    return jsonify(img=_img(name), thumb=_img(name, thumb=True))
+    images.remove(row["image"])
+    return jsonify(img=images.url(name), thumb=images.url(name, thumb=True))
 
 
 @bp.delete("/api/recipes/<int:rid>/image")
@@ -191,5 +188,5 @@ def delete_image(rid):
     db = get_db()
     with db:
         db.execute("UPDATE recipes SET image = NULL WHERE id = ?", (rid,))
-    images.remove(row["image"], current_app.config["UPLOAD_DIR"])
+    images.remove(row["image"])
     return "", 204

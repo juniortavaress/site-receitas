@@ -1,5 +1,6 @@
 from flask import Blueprint, jsonify, request
 
+from . import images
 from .auth import admin_required
 from .db import get_db
 
@@ -19,7 +20,7 @@ def get_shopping():
     for r in get_db().execute(SQL).fetchall():
         g = groups.setdefault(r["recipe_id"], {
             "recipeId": r["recipe_id"], "title": r["recipe"],
-            "img": f"/uploads/{r['image']}-t.webp" if r["image"] else None, "items": [],
+            "img": images.url(r["image"], thumb=True), "items": [],
         })
         g["items"].append({"id": r["id"], "qty": r["qty"], "name": r["name"], "bought": bool(r["bought"])})
     resp = jsonify(groups=list(groups.values()))
@@ -65,8 +66,8 @@ def add_item():
         return jsonify(error="invalid name"), 422
     db = get_db()
     with db:
-        cur = db.execute("INSERT INTO shopping (recipe_id, name) VALUES (NULL, ?)", (name,))
-    return jsonify(id=cur.lastrowid, qty="", name=name, bought=False), 201
+        new_id = db.insert("INSERT INTO shopping (recipe_id, name) VALUES (NULL, ?)", (name,))
+    return jsonify(id=new_id, qty="", name=name, bought=False), 201
 
 
 @bp.patch("/api/shopping/items/<int:iid>")

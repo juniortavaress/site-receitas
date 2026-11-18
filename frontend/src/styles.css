@@ -88,7 +88,7 @@ img { max-width: 100%; }
 .polaroid-cap { font-family: var(--hand); font-weight: 600; font-size: 30px; color: #3A2A1E; margin: 14px 0 -40px; text-align: center; }
 
 /* ---------- photo placeholder ---------- */
-.ph { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; background: #E8D9BF; color: #B79A72; border-radius: 6px; }
+.ph.ph { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; background: #E8D9BF; color: #B79A72; border-radius: 6px; }
 .polaroid .ph { border-radius: 0; }
 
 /* ---------- chips + grid + cards ---------- */
@@ -235,7 +235,7 @@ img { max-width: 100%; }
 /* ---------- mobile ---------- */
 @media (max-width: 720px) {
   .only-mobile { display: inline-flex; }
-  .only-desktop, .main-nav, .login-link { display: none; }
+  .only-desktop, .main-nav { display: none; }
   .wrap { padding-left: 20px; padding-right: 20px; }
   .top { padding-top: 16px; padding-bottom: 16px; flex-wrap: nowrap; }
   .logo { font-size: 22px; }

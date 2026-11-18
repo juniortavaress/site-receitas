@@ -142,7 +142,7 @@ function Form({ id, initial, currentImg }) {
 
   const hero = (
     <section className="wrap hero-simple">
-      <p className="kicker">{id ? 'ajustando os detalhes' : 'anote com calma'}</p>
+      <p className="kicker">{id ? 'ajustando os detalhes' : 'anote'}</p>
       <h1 className="title">{id ? 'Editar receita' : 'Nova receita'}</h1>
     </section>
   );

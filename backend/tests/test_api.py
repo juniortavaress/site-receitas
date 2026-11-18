@@ -251,3 +251,12 @@ def test_creation_date_is_stored_and_survives_edits(client, recipe, app):
     assert first  # filled by the database on insert
     client.put(f"/api/recipes/{recipe['id']}", json={**RECIPE, "name": "Editada"})
     assert created() == first  # editing never rewrites the creation date
+
+
+def test_service_worker_and_manifest_are_never_cached(app, anon):
+    dist = app.config["STATIC_DIR"]
+    os.makedirs(dist)
+    for name in ("index.html", "sw.js", "manifest.webmanifest"):
+        open(os.path.join(dist, name), "w").write("x")
+    assert anon.get("/sw.js").headers["Cache-Control"] == "no-cache"
+    assert anon.get("/manifest.webmanifest").headers["Cache-Control"] == "no-cache"

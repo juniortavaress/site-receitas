@@ -63,6 +63,8 @@ def create_app(config: dict | None = None) -> Flask:
             resp = send_from_directory(static, path)
             if path.startswith("assets/"):  # hashed filenames from Vite
                 resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            elif path in ("sw.js", "manifest.webmanifest"):  # always revalidate so app updates reach the phone
+                resp.headers["Cache-Control"] = "no-cache"
             return resp
         if not os.path.isfile(os.path.join(static, "index.html")):
             return jsonify(error="frontend not built"), 404

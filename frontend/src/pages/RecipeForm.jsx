@@ -6,7 +6,7 @@ import { CameraIcon, PencilIcon, TrashIcon, UploadIcon } from '../components/Ico
 import { Loading } from '../components/bits';
 import CroppedPreview from '../components/CroppedPreview';
 import PhotoCropper from '../components/PhotoCropper';
-import { useToast } from '../context';
+import { useConfirm, useToast } from '../context';
 import { NUTRITION, lineText } from '../format';
 import { prepareUpload } from '../lib/crop';
 import { forget, refresh, useData } from '../store';
@@ -57,6 +57,7 @@ export default function RecipeForm() {
 function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
   const navigate = useNavigate();
   const toast = useToast();
+  const confirm = useConfirm();
   const cats = useData('categories');
   const [f, setF] = useState(initial);
   // Photo: the WHOLE picture is uploaded and the chosen crop is stored next to it, so it can be adjusted later.
@@ -119,7 +120,10 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
       setCropDirty(false);
       return;
     }
-    if (!window.confirm('Apagar a foto desta receita?')) return;
+    const yes = await confirm({
+      title: 'Apagar a foto desta receita?', message: 'Você poderá enviar outra foto depois.', confirmLabel: 'Apagar',
+    });
+    if (!yes) return;
     try {
       await api.del(`recipes/${id}/image`);
       setRemoved(true);
@@ -187,7 +191,10 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
   }
 
   async function remove() {
-    if (!window.confirm('Excluir esta receita? Não dá para desfazer.')) return;
+    const yes = await confirm({
+      title: 'Excluir esta receita?', message: 'Ela será apagada e não dá para desfazer.', confirmLabel: 'Excluir',
+    });
+    if (!yes) return;
     try {
       await api.del(`recipes/${id}`);
       forget(`recipes/${id}`);

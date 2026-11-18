@@ -1,13 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
+import ConfirmDialog from './components/ConfirmDialog';
 import LoginModal from './components/LoginModal';
 import { resetCache } from './store';
 
 const AuthCtx = createContext({ admin: false, ready: false });
 const ToastCtx = createContext(() => {});
+const ConfirmCtx = createContext(async () => false);
 
 export const useAuth = () => useContext(AuthCtx);
 export const useToast = () => useContext(ToastCtx);
+/** `await confirm({ title, message, confirmLabel })` -> true when the user agrees. */
+export const useConfirm = () => useContext(ConfirmCtx);
 
 export function Providers({ children }) {
   const [admin, setAdmin] = useState(false);
@@ -16,6 +20,7 @@ export function Providers({ children }) {
   const timer = useRef();
   const [loginOpen, setLoginOpen] = useState(false);
   const onCancel = useRef(null);
+  const [dialog, setDialog] = useState(null); // { options, resolve } while a confirmation is open
 
   const toast = useCallback((msg) => {
     setMessage(msg);
@@ -28,6 +33,14 @@ export function Providers({ children }) {
     onCancel.current = typeof cancel === 'function' ? cancel : null;
     setLoginOpen(true);
   }, []);
+  const confirm = useCallback((options) => new Promise((resolve) => setDialog({ options, resolve })), []);
+  const answer = useCallback((yes) => {
+    setDialog((d) => {
+      d?.resolve(yes);
+      return null;
+    });
+  }, []);
+
   const closeLogin = useCallback(() => {
     setLoginOpen(false);
     const cancel = onCancel.current;
@@ -69,11 +82,14 @@ export function Providers({ children }) {
   return (
     <AuthCtx.Provider value={auth}>
       <ToastCtx.Provider value={toast}>
+        <ConfirmCtx.Provider value={confirm}>
         {children}
+        {dialog && <ConfirmDialog {...dialog.options} onAnswer={answer} />}
         {loginOpen && !admin && <LoginModal onClose={closeLogin} />}
         <div className="toast" role="status" aria-live="polite" hidden={!message}>
           {message}
         </div>
+        </ConfirmCtx.Provider>
       </ToastCtx.Provider>
     </AuthCtx.Provider>
   );

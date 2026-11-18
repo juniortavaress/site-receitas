@@ -156,9 +156,11 @@ describe('Login errors', () => {
   });
 });
 
+/** Click a button of the confirmation dialog (the site's own, not the browser's). */
+const answer = async (label) => userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: label }));
+
 describe('Edit and delete', () => {
   it('deletes a recipe from its card after confirming', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     let items = [...list];
     const calls = mockApi({
       'GET recipes': () => items, 'GET categories': cats,
@@ -166,20 +168,21 @@ describe('Edit and delete', () => {
     });
     renderApp(<Home />);
     await userEvent.click(await screen.findByRole('button', { name: 'Excluir Bolo' }));
+    await answer('Excluir');
     await waitFor(() => expect(screen.queryByText('Bolo', { selector: '.card-title' })).toBeNull());
     expect(calls.some((c) => c.method === 'DELETE' && c.path === 'recipes/1')).toBe(true);
   });
 
   it('does nothing when the confirmation is declined', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     const calls = mockApi({ 'GET recipes': list, 'GET categories': cats });
     renderApp(<Home />);
     await userEvent.click(await screen.findByRole('button', { name: 'Excluir Bolo' }));
+    await answer('Cancelar');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
   });
 
   it('links the card to the editor and offers edit/delete on the recipe page', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const calls = mockApi({ 'GET recipes': list, 'GET categories': cats, 'GET recipes/1': detail(), 'DELETE recipes/1': null });
     renderApp(<Home />);
     expect(await screen.findByRole('link', { name: 'Editar Bolo' })).toHaveAttribute('href', '/receitas/1/editar');
@@ -187,6 +190,7 @@ describe('Edit and delete', () => {
     await screen.findByText('Ingredientes');
     expect(screen.getByRole('link', { name: 'Editar' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Excluir' }));
+    await answer('Excluir');
     expect(await screen.findByText('Minhas receitas', { selector: 'h2' })).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
   });
@@ -265,7 +269,6 @@ describe('Categories: rename and delete', () => {
   });
 
   it('can only delete a category that has no recipes', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     let list = empty;
     const calls = mockApi({
       'GET categories': () => list, 'GET recipes': [],
@@ -275,23 +278,25 @@ describe('Categories: rename and delete', () => {
     expect(await screen.findByRole('button', { name: 'Apagar Doces' })).toBeDisabled(); // has recipes
     expect(screen.getByRole('button', { name: 'Apagar Doces' })).toHaveAttribute('title', 'Só dá para apagar categorias sem receitas');
     await userEvent.click(screen.getByRole('button', { name: 'Apagar Peixes' }));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('Apagar a categoria "Peixes"?'); // the site's own dialog
+    await answer('Apagar');
     await waitFor(() => expect(screen.queryByText('Peixes')).toBeNull());
     expect(calls.some((c) => c.method === 'DELETE' && c.path === 'categories/2')).toBe(true);
   });
 
   it('does not delete when the confirmation is declined', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     const calls = mockApi({ 'GET categories': empty });
     renderApp(<Categories />);
     await userEvent.click(await screen.findByRole('button', { name: 'Apagar Peixes' }));
+    await answer('Cancelar');
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
   });
 
   it('explains when the server refuses to delete', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     mockApi({ 'GET categories': empty, 'DELETE categories/2': new Response(JSON.stringify({ error: 'category has recipes' }), { status: 409 }) });
     renderApp(<Categories />);
     await userEvent.click(await screen.findByRole('button', { name: 'Apagar Peixes' }));
+    await answer('Apagar');
     expect(await screen.findByText('Só dá para apagar categorias sem receitas.')).toBeInTheDocument();
   });
 
@@ -549,22 +554,22 @@ describe('RecipeForm', () => {
   });
 
   it('deletes the saved photo after confirming', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const saved = detail({ img: '/uploads/a.webp', imgOriginal: '/uploads/a-o.webp', crop: { x: 0, y: 0, w: 1 } });
     const calls = mockApi({ 'GET categories': cats, 'GET recipes/1': saved, 'DELETE recipes/1/image': null, 'GET recipes': [] });
     renderApp(<RecipeForm />, { path: '/receitas/1/editar', route: '/receitas/:id/editar' });
     await userEvent.click(await screen.findByRole('button', { name: 'Apagar foto' }));
+    await answer('Apagar');
     expect(await screen.findByText('Adicionar foto')).toBeInTheDocument(); // back to the empty prompt
     expect(calls.some((c) => c.method === 'DELETE' && c.path === 'recipes/1/image')).toBe(true);
     expect(screen.queryByRole('button', { name: 'Ajustar recorte da foto' })).toBeNull();
   });
 
   it('keeps the photo when the delete confirmation is declined', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     const saved = detail({ img: '/uploads/a.webp', imgOriginal: '/uploads/a-o.webp', crop: { x: 0, y: 0, w: 1 } });
     const calls = mockApi({ 'GET categories': cats, 'GET recipes/1': saved });
     renderApp(<RecipeForm />, { path: '/receitas/1/editar', route: '/receitas/:id/editar' });
     await userEvent.click(await screen.findByRole('button', { name: 'Apagar foto' }));
+    await answer('Cancelar');
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
     expect(screen.queryByText('Adicionar foto')).toBeNull();
   });

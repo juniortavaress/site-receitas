@@ -4,7 +4,7 @@ import { api } from '../api';
 import Layout, { Hero } from '../components/Layout';
 import { PencilIcon, TrashIcon } from '../components/Icons';
 import { Loading, Photo } from '../components/bits';
-import { useAuth, useToast } from '../context';
+import { useAuth, useConfirm, useToast } from '../context';
 import { refresh, useData } from '../store';
 
 const refreshAll = () => refresh((k) => k === 'categories' || k.startsWith('recipes'));
@@ -50,6 +50,7 @@ function NewCategory() {
 
 function CategoryCard({ c, admin }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(c.name);
   const empty = c.count === 0;
@@ -69,7 +70,10 @@ function CategoryCard({ c, admin }) {
   }
 
   async function remove() {
-    if (!window.confirm(`Apagar a categoria "${c.name}"?`)) return;
+    const yes = await confirm({
+      title: `Apagar a categoria "${c.name}"?`, message: 'Ela está vazia e será removida da lista.', confirmLabel: 'Apagar',
+    });
+    if (!yes) return;
     try {
       await api.del(`categories/${c.id}`);
       await refreshAll();

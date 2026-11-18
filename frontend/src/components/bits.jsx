@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { useAuth, useToast } from '../context';
+import { useAuth, useConfirm, useToast } from '../context';
 import { FRACTION_PARTS } from '../format';
 import { forget, refresh, setData, setWhere } from '../store';
 import { HeartIcon, PencilIcon, TrashIcon } from './Icons';
@@ -55,8 +55,12 @@ export function useToggleFavorite() {
 /** Confirm, delete a recipe and refresh every list that showed it. `onDone` runs before caches refresh. */
 export function useDeleteRecipe() {
   const toast = useToast();
+  const confirm = useConfirm();
   return async (recipe, onDone) => {
-    if (!window.confirm(`Excluir "${recipe.name}"? Não dá para desfazer.`)) return;
+    const yes = await confirm({
+      title: `Excluir "${recipe.name}"?`, message: 'A receita será apagada e não dá para desfazer.', confirmLabel: 'Excluir',
+    });
+    if (!yes) return;
     try {
       await api.del(`recipes/${recipe.id}`);
     } catch {

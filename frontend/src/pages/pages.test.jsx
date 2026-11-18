@@ -116,6 +116,17 @@ describe('Login dialog', () => {
   });
 });
 
+describe('Login errors', () => {
+  it('does not blame the password when the server is unreachable', async () => {
+    mockApi({ 'GET recipes': list, 'GET categories': cats }, { admin: false }); // POST login -> 404
+    renderApp(<Home />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Entrar' }));
+    await userEvent.type(screen.getByLabelText('Senha'), 'x');
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível falar com o servidor');
+  });
+});
+
 describe('Edit and delete', () => {
   it('deletes a recipe from its card after confirming', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);

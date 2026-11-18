@@ -33,7 +33,8 @@ export default function LoginModal({ onClose }) {
       setError(
         err.status === 429 ? 'Muitas tentativas. Aguarde um minuto.'
           : err.status === 503 ? 'Senha de administrador não configurada no servidor.'
-          : 'Senha incorreta.',
+          : err.status === 401 ? 'Senha incorreta.'
+          : 'Não foi possível falar com o servidor. Tente de novo em instantes.',
       );
       setBusy(false);
       input.current?.select();

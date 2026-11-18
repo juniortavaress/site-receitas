@@ -28,7 +28,7 @@ def _webp(img: Image.Image, width: int, quality: int) -> bytes:
 RATIO = 4 / 3  # the shape of every recipe card and the polaroid on the recipe page
 
 
-def _window(energy: list[float], length: int, centre_bias: float = 0.12) -> int:
+def _window(energy: list[float], length: int, centre_bias: float = 0.35) -> int:
     """Start index of the `length`-wide window with the most energy, leaning gently to the middle."""
     span = len(energy) - length
     if span <= 0:
@@ -56,7 +56,10 @@ def crop_to_card(img: Image.Image) -> Image.Image:
     small.thumbnail((200, 200))
     sw, sh = small.size
     from PIL import ImageChops, ImageFilter  # local import: only needed here
-    detail = ImageChops.add(small.convert("L").filter(ImageFilter.FIND_EDGES), small.convert("HSV").split()[1], scale=2)
+    hue, sat, _ = small.convert("HSV").split()
+    # Food is mostly warm (reds, oranges, yellows, browns); green foliage and blue skies are not.
+    warm = hue.point(lambda x: 255 if (x < 36 or x > 235) else 70)
+    detail = ImageChops.add(small.convert("L").filter(ImageFilter.FIND_EDGES), ImageChops.multiply(sat, warm), scale=2)
     if wide:
         energy = list(detail.resize((sw, 1), Image.BOX).tobytes())
         cw = round(h * RATIO)

@@ -24,7 +24,7 @@ def test_parse_line(line, q, t):
 def test_parse_serves():
     assert parse_serves("10 fatias") == (10, "fatias")
     assert parse_serves("4 porções") == (4, "porções")
-    assert parse_serves("") == (1, "porções")
+    assert parse_serves("") == (1, "porção")
     assert parse_serves("serve a família") == (1, "serve a família")
 
 

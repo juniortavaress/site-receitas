@@ -69,7 +69,7 @@ def parse_serves(text: str) -> tuple[int, str]:
     parsed = parse_line(text or "")
     n = int(parsed["q"]) if parsed["q"] and parsed["q"] >= 1 else 1
     unit = parsed["t"] if parsed["q"] is not None else (text or "").strip()
-    return n, (unit or "porções")[:40]
+    return n, (unit or "porção")[:40]  # unknown yield reads "1 porção", not "1 porções"
 
 
 def _text(value, field: str, limit: int) -> str:

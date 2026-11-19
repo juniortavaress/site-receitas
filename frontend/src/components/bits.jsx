@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth, useConfirm, useToast } from '../context';
@@ -31,13 +31,14 @@ export function Photo({ src, alt = '', className = '', busy, ...rest }) {
 function WaitPhoto({ src, alt, className }) {
   const [ready, setReady] = useState(false);
   const ref = useRef(null);
-  useEffect(() => {
+  // Layout effect: a cached photo is marked ready before the first paint, so the bowl never flashes.
+  useLayoutEffect(() => {
     setReady(!!(ref.current?.complete && ref.current.naturalWidth));
   }, [src]);
   return (
-    <div className="photo-wait">
+    <div className={`photo-wait ${ready ? 'ready' : ''}`}>
       <img ref={ref} className={className} src={src} alt={alt} decoding="async" onLoad={() => setReady(true)} onError={() => setReady(true)} />
-      {!ready && <div className="ph wait-ph" aria-hidden="true"><PotIcon steaming /></div>}
+      <div className="ph wait-ph" aria-hidden="true"><PotIcon steaming /></div>
     </div>
   );
 }

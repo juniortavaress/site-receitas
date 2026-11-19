@@ -74,7 +74,7 @@ export default function Shopping() {
               ))}
             </div>
           ))}
-          {data && !groups.length && <p className="state">Sua lista está vazia. Adicione itens a partir de uma receita.</p>}
+          {data && !groups.length && <p className="state shop-empty">Sua lista está vazia. Adicione itens a partir de uma receita.</p>}
         </div>
         <aside className="shop-side">
           <div className="note">

@@ -337,6 +337,7 @@ a.polaroid:hover { transform: rotate(var(--tilt, -1.5deg)) translateY(-4px); }
   .top-actions { min-width: 0; }
   .btn-gold { width: 44px; height: 44px; padding: 0; }
   .foot { display: none; }
+  .shop-empty { display: none; }
 
   .kicker { font-size: 24px; }
   .title { font-size: 40px; }

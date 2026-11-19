@@ -50,7 +50,7 @@ export default function Shopping() {
 
   return (
     <Layout hero={<Hero kicker={`${left} ${left === 1 ? 'item faltando' : 'itens faltando'}`} title="Lista de compras" />}>
-      <section className="wrap page shop">
+      <section className={`wrap page shop ${data && !groups.length ? 'is-empty' : ''}`}>
         <div className="shop-main">
           {loading || (error && !data) ? <Loading error={error && !data} /> : null}
           {groups.map((g) => (
@@ -75,7 +75,6 @@ export default function Shopping() {
               ))}
             </div>
           ))}
-          {data && !groups.length && <p className="state shop-empty">Sua lista está vazia. Adicione itens a partir de uma receita.</p>}
         </div>
         <aside className="shop-side">
           <div className="note">

@@ -72,7 +72,8 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
   const focusNext = useRef(null);
 
   const set = (patch) => setF((prev) => ({ ...prev, ...patch }));
-  const category = f.category || cats.data?.[0]?.slug || '';
+  const sortedCats = [...(cats.data || [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const category = f.category || sortedCats[0]?.slug || '';
 
   useEffect(() => () => { if (fileUrl) URL.revokeObjectURL(fileUrl); }, [fileUrl]);
   useEffect(() => {
@@ -252,7 +253,7 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
           <div className="field">
             <label htmlFor="categoria">Categoria</label>
             <select id="categoria" className="input" value={category} onChange={(e) => set({ category: e.target.value })}>
-              {(cats.data || []).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+              {sortedCats.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
             </select>
           </div>
           <div className="two">

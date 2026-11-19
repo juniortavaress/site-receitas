@@ -98,7 +98,7 @@ function RecipeView({ r }) {
   );
 
   return (
-    <Layout hero={hero}>
+    <Layout hero={hero} full>
       <section className="wrap page recipe-body">
         <aside className="side">
           <div className="panel">

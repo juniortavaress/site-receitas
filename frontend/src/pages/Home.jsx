@@ -47,6 +47,13 @@ export default function Home() {
             </p>
           </div>
         )}
+        {!featured && all.loading && (
+          <div className="hero-feature">
+            <p className="kicker">Receita do dia</p>
+            <h1 className="title big">Carregando suas receitas…</h1>
+            <p className="hero-meta">&nbsp;</p>
+          </div>
+        )}
         {!featured && !all.loading && <h1 className="title big">Minhas receitas</h1>}
         <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); setQ(text.trim()); }}>
           <label htmlFor="busca" className="search-label">O que vamos fazer hoje?</label>
@@ -61,6 +68,11 @@ export default function Home() {
       {featured && (
         <div className="hero-photo">
           <Polaroid to={`/receitas/${featured.id}`} src={featured.img} alt={featured.name} />
+        </div>
+      )}
+      {!featured && all.loading && (
+        <div className="hero-photo">
+          <Polaroid alt="Carregando suas receitas…" busy />
         </div>
       )}
     </section>

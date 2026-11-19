@@ -26,10 +26,10 @@ export function Photo({ src, alt = '', className = '', busy, ...rest }) {
   return <img className={className} src={src} alt={alt} decoding="async" {...rest} />;
 }
 
-export function Polaroid({ src, alt, to, tilt = -1.5, className = '' }) {
+export function Polaroid({ src, alt, to, tilt = -1.5, className = '', busy }) {
   const inner = (
     <>
-      <Photo src={src} alt={alt} className="polaroid-img" />
+      <Photo src={src} alt={alt} className="polaroid-img" busy={busy} />
       <p className="polaroid-cap">{alt}</p>
     </>
   );

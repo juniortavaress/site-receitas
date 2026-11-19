@@ -124,11 +124,11 @@ export function RecipeCard({ recipe, onlyFavs }) {
   );
 }
 
-export function Loading({ error, empty, message = 'Carregando…' }) {
+export function Loading({ error, empty, message = 'Carregando…', screen }) {
   if (error) return <p className="state">Não foi possível carregar. Verifique a conexão e recarregue a página.</p>;
   if (empty) return <p className="state">{empty}</p>;
   return (
-    <div className="loading" role="status">
+    <div className={`loading ${screen ? 'screen' : ''}`} role="status">
       <PotIcon size={64} steaming />
       <p>{message}</p>
     </div>

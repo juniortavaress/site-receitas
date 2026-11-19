@@ -70,6 +70,7 @@ img { max-width: 100%; }
 .h2.xs { font-size: 24px; }
 .state { color: var(--brown); font-size: 18px; }
 .loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 45vh; padding: 48px 24px; color: var(--rust); }
+.loading.screen { min-height: calc(100svh - 90px); padding-bottom: 90px; } /* centred on the screen, not just below the header */
 .loading p { margin: 0; font-family: var(--hand); font-weight: 600; font-size: 28px; color: var(--brown); }
 .pot .steam { transform-box: fill-box; }
 .pot.steaming .steam { animation: steam 1.8s ease-in-out infinite; }
@@ -343,6 +344,7 @@ a.polaroid:hover { transform: rotate(var(--tilt, -1.5deg)) translateY(-4px); }
   .top-actions { min-width: 0; }
   .btn-gold { width: 44px; height: 44px; padding: 0; }
   .foot { display: none; }
+  .loading.screen { min-height: calc(100svh - 76px - var(--tabbar-h)); padding-bottom: 0; }
   .shop-empty { display: none; }
 
   .kicker { font-size: 24px; }

@@ -46,7 +46,7 @@ const EMPTY = {
 export default function RecipeForm() {
   const { id } = useParams();
   const recipe = useData(id ? `recipes/${id}` : null);
-  if (id && recipe.loading) return <Layout><Loading /></Layout>;
+  if (id && recipe.loading) return <Layout><Loading screen /></Layout>;
   if (id && !recipe.data) return <Layout><Loading empty="Receita não encontrada." /></Layout>;
   return (
     <Form key={id || 'new'} id={id} initial={id ? fromRecipe(recipe.data) : EMPTY} currentImg={recipe.data?.img}

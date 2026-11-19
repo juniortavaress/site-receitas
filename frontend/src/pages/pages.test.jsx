@@ -127,7 +127,7 @@ describe('Login dialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(calls.find((c) => c.path === 'login').body).toEqual({ password: 'segredo' });
     expect(await screen.findByText('Nova receita')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Minhas receitas' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Minhas receitas', level: 2 })).toBeInTheDocument();
   });
 
   it('shows an error for a wrong password and closes with Esc', async () => {

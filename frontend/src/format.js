@@ -64,16 +64,21 @@ export function parseQty(text) {
   return total;
 }
 
+/** Same ingredient despite notes and fillers: "xíc de Farinha (360g)" and "xíc Farinha" share a key. */
+const ingredientKey = (name) =>
+  plain(name).replace(/\([^)]*\)/g, ' ').replace(/(de|da|do|das|dos)/g, ' ').replace(/\s+/g, ' ').trim();
+
 /** Shopping summary: the same ingredient from several recipes becomes one line with the quantities added up. */
 export function mergeItems(items) {
   const out = [];
   const byName = new Map();
   for (const item of items) {
-    const key = plain(item.name).trim();
+    const key = ingredientKey(item.name);
     const value = parseQty(item.qty);
     const prev = byName.get(key);
     if (prev && value !== null && prev.value !== null) {
       prev.value += value;
+      prev.name = prev.name.replace(/\s*\([^)]*\)/g, ''); // "(360g)" no longer matches the summed amount
     } else if (value !== null && !prev) {
       const entry = { name: item.name, value };
       byName.set(key, entry);

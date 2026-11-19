@@ -37,6 +37,12 @@ describe('mergeItems', () => {
       { qty: '1 ½', name: 'Xícara de farinha' }, { qty: '', name: 'sal' }, { qty: '', name: 'sal' },
     ])).toEqual([{ qty: '3', name: 'xícara de farinha' }, { qty: '200', name: 'g de manteiga' }, { qty: '', name: 'sal' }]);
   });
+  it('matches names that differ only by a note or "de"', () => {
+    expect(mergeItems([
+      { qty: '2', name: 'xíc Farinha (360g)' }, { qty: '1 ½', name: 'xíc Farinha' },
+      { qty: '2', name: 'xíc de Açúcar (440g)' }, { qty: '2', name: 'xíc de Açúcar' },
+    ])).toEqual([{ qty: '3 ½', name: 'xíc Farinha' }, { qty: '4', name: 'xíc de Açúcar' }]);
+  });
   it('keeps lines with odd quantities apart', () => {
     expect(mergeItems([{ qty: 'a gosto', name: 'sal' }, { qty: '1', name: 'sal' }]).length).toBe(2);
   });

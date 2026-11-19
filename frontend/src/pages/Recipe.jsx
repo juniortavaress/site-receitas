@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import Layout from '../components/Layout';
@@ -21,22 +21,29 @@ function useHave(id) {
   return [have, toggle];
 }
 
+/** True once the photo is downloaded (or there is none / it failed), so the page can appear all at once. */
+function usePhotoReady(src) {
+  const [ready, setReady] = useState(!src);
+  useEffect(() => {
+    if (!src) { setReady(true); return undefined; }
+    setReady(false);
+    const img = new Image();
+    const done = () => setReady(true);
+    img.onload = done;
+    img.onerror = done;
+    img.src = src;
+    if (img.complete) done();
+    const t = setTimeout(done, 8000); // never hold the page hostage to a slow photo
+    return () => { clearTimeout(t); img.onload = null; img.onerror = null; };
+  }, [src]);
+  return ready;
+}
+
 export default function Recipe() {
   const { id } = useParams();
   const { data: r, error, loading } = useData(`recipes/${id}`);
-  if (loading) {
-    // Same cover as the recipe, with the loading bowl where the photo will be.
-    const cover = (
-      <section className="wrap hero hero-recipe">
-        <div className="hero-text">
-          <p className="kicker">Receita</p>
-          <h1 className="title big">Carregando receita…</h1>
-        </div>
-        <div className="hero-photo"><Polaroid alt="Carregando receita…" tilt={1.5} busy /></div>
-      </section>
-    );
-    return <Layout hero={cover} full />;
-  }
+  const photoReady = usePhotoReady(r?.img);
+  if (loading || (r && !photoReady)) return <Layout><Loading screen message="Carregando receita…" /></Layout>;
   if (!r) {
     return (
       <Layout>

@@ -17,11 +17,22 @@ export function fmtQty(q) {
   return frac ? `${w} ${frac}` : String(w);
 }
 
+/** Weight / volume units ("g Fermento", "ml de leite"): shown as decimals, never as fractions. */
+export const isMetric = (name) => /^\s*(g|gr|kg|mg|ml|l|gramas?|quilos?|litros?)(\s|\.|$)/i.test(name || '');
+
+/** A quantity as text for an ingredient: decimals (1,6) for g/ml/kg, fractions (1 ½) for cups, spoons and the like. */
+export function formatQty(v, name) {
+  if (!isMetric(name)) return fmtQty(v);
+  const r = Math.round(v * 10) / 10;
+  return String(r).replace('.', ',');
+}
+
 /** Scale a base quantity by k; big quantities (g, ml) are rounded to tens. */
-export function scaleQty(q, k) {
+export function scaleQty(q, k, name) {
   if (q == null) return '';
   const v = q * k;
-  return q >= 50 ? String(Math.round(v / 10) * 10) : fmtQty(v);
+  if (q >= 50) return String(Math.round(v / 10) * 10);
+  return formatQty(v, name);
 }
 
 /** Lossless text for the editor so a save never changes the quantity. */
@@ -87,5 +98,5 @@ export function mergeItems(items) {
       out.push({ name: item.name, value: null, qty: item.qty }); // odd quantity text: keep as its own line
     }
   }
-  return out.map((e) => ({ name: e.name, qty: e.value === null ? e.qty : e.value ? fmtQty(e.value) : '' }));
+  return out.map((e) => ({ name: e.name, qty: e.value === null ? e.qty : e.value ? formatQty(e.value, e.name) : '' }));
 }

@@ -72,7 +72,7 @@ function RecipeView({ r }) {
     title: s.title,
     items: s.items.map((it, ii) => ({
       key: `${si}-${ii}`,
-      qty: scaleQty(it.q, k),
+      qty: scaleQty(it.q, k, it.t),
       name: it.t,
     })),
   }));

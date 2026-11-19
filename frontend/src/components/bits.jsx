@@ -5,13 +5,21 @@ import { FRACTION_PARTS } from '../format';
 import { forget, refresh, setData, setWhere } from '../store';
 import { HeartIcon, PencilIcon, TrashIcon } from './Icons';
 
-export function Photo({ src, alt = '', className = '', ...rest }) {
+/** The site's bowl-with-steam mark; the steam rises when `steaming` (used while loading). */
+export function PotIcon({ size = 44, steaming = false }) {
+  return (
+    <svg className={steaming ? 'pot steaming' : 'pot'} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 12h18a0 0 0 0 1 0 0 9 7 0 0 1-9 7 9 7 0 0 1-9-7z" />
+      <path className="steam s1" d="M8 8c0-2 2-2 2-4" /><path className="steam s2" d="M13 8c0-2 2-2 2-4" />
+    </svg>
+  );
+}
+
+export function Photo({ src, alt = '', className = '', busy, ...rest }) {
   if (!src) {
     return (
       <div className={`ph ${className}`} role="img" aria-label={alt || 'sem foto'}>
-        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M3 12h18a0 0 0 0 1 0 0 9 7 0 0 1-9 7 9 7 0 0 1-9-7z" /><path d="M8 8c0-2 2-2 2-4M13 8c0-2 2-2 2-4" />
-        </svg>
+        <PotIcon steaming={busy} />
       </div>
     );
   }
@@ -116,9 +124,15 @@ export function RecipeCard({ recipe, onlyFavs }) {
   );
 }
 
-export function Loading({ error, empty }) {
+export function Loading({ error, empty, message = 'Carregando…' }) {
   if (error) return <p className="state">Não foi possível carregar. Verifique a conexão e recarregue a página.</p>;
-  return <p className="state">{empty || 'Carregando…'}</p>;
+  if (empty) return <p className="state">{empty}</p>;
+  return (
+    <div className="loading" role="status">
+      <PotIcon size={64} steaming />
+      <p>{message}</p>
+    </div>
+  );
 }
 
 /** A quantity like "1 ½" with the fraction drawn small, numerator over denominator. */

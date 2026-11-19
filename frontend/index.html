@@ -20,6 +20,22 @@
       href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Fraunces:wght@500;600&family=Playfair+Display:ital,wght@0,700;1,500&family=Source+Sans+3:wght@400;600&display=swap"
       rel="stylesheet"
     />
+    <style>
+      /* Hold the first paint until the web fonts are ready, so text never flashes in a fallback font. */
+      html:not(.fonts-ready) #root { visibility: hidden; }
+    </style>
+    <script>
+      (function () {
+        var done = function () { document.documentElement.classList.add('fonts-ready'); };
+        var timer = setTimeout(done, 2500); // slow network: show the page anyway
+        if (!document.fonts || !document.fonts.load) return done();
+        Promise.all([
+          '600 1em Caveat', '700 1em Caveat', '500 1em Fraunces', '600 1em Fraunces',
+          '700 1em "Playfair Display"', 'italic 500 1em "Playfair Display"',
+          '400 1em "Source Sans 3"', '600 1em "Source Sans 3"',
+        ].map(function (f) { return document.fonts.load(f, 'Aáç'); })).then(function () { clearTimeout(timer); done(); }, done);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

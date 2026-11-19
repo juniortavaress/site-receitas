@@ -102,6 +102,8 @@ img { max-width: 100%; }
 /* ---------- photo placeholder ---------- */
 .ph.ph { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; background: #E8D9BF; color: #B79A72; border-radius: 6px; }
 .polaroid .ph { border-radius: 0; }
+.photo-wait { position: relative; }
+.ph.ph.wait-ph { position: absolute; inset: 0; width: auto; aspect-ratio: auto; }
 
 /* ---------- chips + grid + cards ---------- */
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 28px; }

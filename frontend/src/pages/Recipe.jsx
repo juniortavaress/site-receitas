@@ -24,7 +24,19 @@ function useHave(id) {
 export default function Recipe() {
   const { id } = useParams();
   const { data: r, error, loading } = useData(`recipes/${id}`);
-  if (loading) return <Layout><Loading /></Layout>;
+  if (loading) {
+    // Same cover as the recipe, with the loading bowl where the photo will be.
+    const cover = (
+      <section className="wrap hero hero-recipe">
+        <div className="hero-text">
+          <p className="kicker">Receita</p>
+          <h1 className="title big">Carregando receita…</h1>
+        </div>
+        <div className="hero-photo"><Polaroid alt="Carregando receita…" tilt={1.5} busy /></div>
+      </section>
+    );
+    return <Layout hero={cover} full />;
+  }
   if (!r) {
     return (
       <Layout>

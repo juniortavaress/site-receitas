@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth, useConfirm, useToast } from '../context';
@@ -26,10 +27,25 @@ export function Photo({ src, alt = '', className = '', busy, ...rest }) {
   return <img className={className} src={src} alt={alt} decoding="async" {...rest} />;
 }
 
+/** A photo that shows the loading bowl until the picture has actually arrived. */
+function WaitPhoto({ src, alt, className }) {
+  const [ready, setReady] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    setReady(!!(ref.current?.complete && ref.current.naturalWidth));
+  }, [src]);
+  return (
+    <div className="photo-wait">
+      <img ref={ref} className={className} src={src} alt={alt} decoding="async" onLoad={() => setReady(true)} onError={() => setReady(true)} />
+      {!ready && <div className="ph wait-ph" aria-hidden="true"><PotIcon steaming /></div>}
+    </div>
+  );
+}
+
 export function Polaroid({ src, alt, to, tilt = -1.5, className = '', busy }) {
   const inner = (
     <>
-      <Photo src={src} alt={alt} className="polaroid-img" busy={busy} />
+      {src ? <WaitPhoto src={src} alt={alt} className="polaroid-img" /> : <Photo alt={alt} className="polaroid-img" busy={busy} />}
       <p className="polaroid-cap">{alt}</p>
     </>
   );

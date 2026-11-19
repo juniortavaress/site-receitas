@@ -5,6 +5,7 @@ import Layout, { Hero } from '../components/Layout';
 import { CloseIcon, CopyIcon, ShareIcon } from '../components/Icons';
 import { Loading, Photo, Qty } from '../components/bits';
 import { useAuth, useToast } from '../context';
+import { mergeItems } from '../format';
 import { refresh, setData, useData } from '../store';
 
 const itemText = (i) => [i.qty, i.name].filter(Boolean).join(' ');
@@ -16,7 +17,7 @@ export default function Shopping() {
   const [copied, setCopied] = useState(false);
 
   const groups = data ? data.groups : [];
-  const lines = groups.flatMap((g) => g.items.filter((i) => !i.bought).map(itemText));
+  const lines = mergeItems(groups.flatMap((g) => g.items.filter((i) => !i.bought))).map(itemText);
   const left = lines.length;
 
   const mutate = (fn) => setData('shopping', (d) => ({ ...d, groups: fn(d.groups) }));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exactQty, fmtQty, lineText, scaleQty } from './format';
+import { exactQty, fmtQty, lineText, mergeItems, scaleQty } from './format';
 
 describe('fmtQty', () => {
   it.each([
@@ -27,5 +27,17 @@ describe('exactQty / lineText', () => {
     expect(exactQty(2)).toBe('2');
     expect(lineText({ q: 0.5, t: 'xícara de óleo' })).toBe('½ xícara de óleo');
     expect(lineText({ q: null, t: 'sal a gosto' })).toBe('sal a gosto');
+  });
+});
+
+describe('mergeItems', () => {
+  it('adds up the same ingredient from several recipes', () => {
+    expect(mergeItems([
+      { qty: '1 ½', name: 'xícara de farinha' }, { qty: '200', name: 'g de manteiga' },
+      { qty: '1 ½', name: 'Xícara de farinha' }, { qty: '', name: 'sal' }, { qty: '', name: 'sal' },
+    ])).toEqual([{ qty: '3', name: 'xícara de farinha' }, { qty: '200', name: 'g de manteiga' }, { qty: '', name: 'sal' }]);
+  });
+  it('keeps lines with odd quantities apart', () => {
+    expect(mergeItems([{ qty: 'a gosto', name: 'sal' }, { qty: '1', name: 'sal' }]).length).toBe(2);
   });
 });

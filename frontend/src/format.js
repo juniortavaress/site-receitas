@@ -49,3 +49,38 @@ export const dayIndex = () => Math.floor(Date.now() / 864e5);
 
 /** Lower-case without accents, for forgiving comparisons. */
 export const plain = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+const FRACTION_VALUE = { '¼': 0.25, '½': 0.5, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3 };
+
+/** "1 ½" -> 1.5, "200" -> 200, "" -> 0; null when the text is not a plain quantity. */
+export function parseQty(text) {
+  const tokens = String(text || '').trim().split(/\s+/).filter(Boolean);
+  let total = 0;
+  for (const t of tokens) {
+    if (FRACTION_VALUE[t]) total += FRACTION_VALUE[t];
+    else if (/^\d+([.,]\d+)?$/.test(t)) total += parseFloat(t.replace(',', '.'));
+    else return null;
+  }
+  return total;
+}
+
+/** Shopping summary: the same ingredient from several recipes becomes one line with the quantities added up. */
+export function mergeItems(items) {
+  const out = [];
+  const byName = new Map();
+  for (const item of items) {
+    const key = plain(item.name).trim();
+    const value = parseQty(item.qty);
+    const prev = byName.get(key);
+    if (prev && value !== null && prev.value !== null) {
+      prev.value += value;
+    } else if (value !== null && !prev) {
+      const entry = { name: item.name, value };
+      byName.set(key, entry);
+      out.push(entry);
+    } else {
+      out.push({ name: item.name, value: null, qty: item.qty }); // odd quantity text: keep as its own line
+    }
+  }
+  return out.map((e) => ({ name: e.name, qty: e.value === null ? e.qty : e.value ? fmtQty(e.value) : '' }));
+}

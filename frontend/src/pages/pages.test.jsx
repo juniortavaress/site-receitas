@@ -353,13 +353,13 @@ describe('Recipe', () => {
     const withLink = detail({ sections: [{ title: '', items: [{ q: 1, t: 'massa de pizza', rid: 20 }, { q: 2, t: 'ovos' }] }] });
     mockApi({ 'GET recipes/1': withLink, 'GET recipes': [{ id: 20, name: 'Massa' }] });
     const first = renderApp(<Recipe />, { path: '/receitas/1', route: '/receitas/:id' });
-    expect(await screen.findByRole('link', { name: 'massa de pizza' })).toHaveAttribute('href', '/receitas/20');
-    expect(screen.queryByRole('link', { name: 'ovos' })).toBeNull();
+    expect(await screen.findByRole('link', { name: 'Abrir a receita massa de pizza' })).toHaveAttribute('href', '/receitas/20');
+    expect(screen.queryByRole('link', { name: /ovos/ })).toBeNull();
     first.unmount();
     mockApi({ 'GET recipes/1': withLink, 'GET recipes': [] }); // the linked recipe was deleted
     renderApp(<Recipe />, { path: '/receitas/1', route: '/receitas/:id' });
     await screen.findByText('Ingredientes');
-    expect(screen.queryByRole('link', { name: 'massa de pizza' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /massa de pizza/ })).toBeNull();
   });
 
   it('offers a way back to the recipe you came from through an ingredient link', async () => {

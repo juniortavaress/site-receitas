@@ -313,7 +313,8 @@ img { max-width: 100%; }
 .link-btn.on { color: var(--rust); border-color: var(--rust); }
 .link-select { flex: 0 1 190px; min-width: 0; }
 .back-link { display: block; margin: 0 0 10px; padding: 6px 0; border: 0; background: none; font-family: var(--hand); font-weight: 600; font-size: 22px; color: var(--gold); cursor: pointer; text-align: left; }
-.ing-link { color: var(--rust); text-decoration: underline; text-underline-offset: 3px; }
+.ing-link { display: inline-grid; place-items: center; vertical-align: middle; margin-left: 4px; padding: 6px; color: var(--rust); line-height: 0; }
+.ing-link:hover { color: var(--rust-dark); }
 .step-row { display: flex; gap: 14px; align-items: flex-start; padding: 6px 0; }
 .step-row textarea { resize: vertical; }
 .text-btn { margin-top: 12px; font-size: 15px; font-weight: 600; color: var(--rust); background: transparent; border: 0; padding: 10px 0; }

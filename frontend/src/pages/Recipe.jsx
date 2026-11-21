@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import Layout from '../components/Layout';
-import { CartIcon, HeartIcon } from '../components/Icons';
+import { CartIcon, HeartIcon, LinkIcon } from '../components/Icons';
 import { Loading, Polaroid, Qty, useDeleteRecipe, useToggleFavorite } from '../components/bits';
 import { useAuth, useToast } from '../context';
 import { NUTRITION, scaleQty } from '../format';
@@ -45,10 +45,13 @@ const hasTabs = () => typeof window.matchMedia === 'function'
   && !window.matchMedia('(display-mode: standalone)').matches;
 
 /** Link from an ingredient to another recipe. Without tabs it opens in place and the page offers a way back. */
-function RecipeRef({ rid, from, children }) {
+function RecipeRef({ rid, from, name }) {
   const to = `/receitas/${rid}`;
-  if (hasTabs()) return <a href={to} target="_blank" rel="noopener noreferrer" className="ing-link" title="Abrir a receita em outra aba">{children}</a>;
-  return <Link to={to} state={{ from }} className="ing-link" title="Ver a receita">{children}</Link>;
+  const label = `Abrir a receita ${name}`;
+  if (hasTabs()) {
+    return <a href={to} target="_blank" rel="noopener noreferrer" className="ing-link" aria-label={label} title="Abrir a receita em outra aba"><LinkIcon size={16} /></a>;
+  }
+  return <Link to={to} state={{ from }} className="ing-link" aria-label={label} title="Ver a receita"><LinkIcon size={16} /></Link>;
 }
 
 export default function Recipe() {
@@ -154,8 +157,8 @@ function RecipeView({ r }) {
                   <label key={i.key} className={`check ${have[i.key] ? 'done' : ''}`}>
                     <input type="checkbox" checked={!!have[i.key]} onChange={() => toggleHave(i.key)} />
                     <span>
-                      <Qty value={i.qty} />{' '}
-                      {i.rid ? <RecipeRef rid={i.rid} from={{ id: r.id, name: r.name }}>{i.name}</RecipeRef> : i.name}
+                      <Qty value={i.qty} /> {i.name}
+                      {i.rid && <RecipeRef rid={i.rid} from={{ id: r.id, name: r.name }} name={i.name} />}
                     </span>
                   </label>
                 ))}

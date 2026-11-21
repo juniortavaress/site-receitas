@@ -820,9 +820,25 @@ describe('recipe cards with several photos', () => {
     });
     renderApp(<Home />);
     const dot = await screen.findByRole('button', { name: /Ver a foto 2 de Bolo/ });
-    expect(screen.getAllByRole('button', { name: /Ver a foto \d de Bolo/ })).toHaveLength(3);
-    expect(screen.queryByRole('button', { name: /anterior|Próxima/ })).toBeNull();
+    const grid = document.querySelector('.grid');
+    expect(within(grid).getAllByRole('button', { name: /Ver a foto \d de Bolo/ })).toHaveLength(3);
+    expect(within(grid).queryByRole('button', { name: /anterior|Próxima/ })).toBeNull();
     await userEvent.click(dot);
     expect(screen.queryByText('página da receita')).toBeNull(); // still on the list
+  });
+});
+
+describe('Home cover with several photos', () => {
+  it('has arrows and dots, and using them does not open the recipe', async () => {
+    mockApi({
+      'GET recipes': [{ ...summary(), id: 1, name: 'Bolo', img: '/u/a-t.webp', more: ['/u/b-t.webp'] }],
+      'GET categories': cats,
+    });
+    renderApp(<Home />);
+    const next = await screen.findByRole('button', { name: 'Próxima foto' });
+    expect(screen.getByRole('button', { name: 'Foto anterior' })).toBeInTheDocument();
+    await userEvent.click(next);
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para a foto 2' }));
+    expect(screen.queryByText('página da receita')).toBeNull();
   });
 });

@@ -67,7 +67,8 @@ export default function Home() {
       </div>
       {featured && (
         <div className="hero-photo">
-          <Polaroid to={`/receitas/${featured.id}`} src={featured.img} alt={featured.name} />
+          <Polaroid to={`/receitas/${featured.id}`} src={featured.img} alt={featured.name} more={featured.more || []}
+            dates={[featured.imgDate, ...(featured.moreDates || [])]} />
         </div>
       )}
       {!featured && all.loading && (

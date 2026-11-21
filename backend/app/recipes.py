@@ -115,9 +115,10 @@ def list_recipes():
     rows = get_db().execute(
         sql + " ORDER BY (r.image IS NULL), (r.image_date IS NULL), r.image_date DESC, r.id DESC", args).fetchall()
     more: dict = {}
-    for p in get_db().execute("SELECT recipe_id, image FROM recipe_photos ORDER BY id").fetchall():
-        more.setdefault(p["recipe_id"], []).append(images.url(p["image"], thumb=True))
-    return json_etag([{**_summary(r), "more": more.get(r["id"], [])} for r in rows])
+    for p in get_db().execute("SELECT recipe_id, image, photo_date FROM recipe_photos ORDER BY id").fetchall():
+        more.setdefault(p["recipe_id"], []).append((images.url(p["image"], thumb=True), _date_out(p["photo_date"])))
+    return json_etag([{**_summary(r), "more": [m[0] for m in more.get(r["id"], [])],
+                       "moreDates": [m[1] for m in more.get(r["id"], [])]} for r in rows])
 
 
 @bp.get("/api/recipes/<int:rid>")

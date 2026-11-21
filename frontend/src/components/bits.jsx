@@ -62,7 +62,11 @@ function Gallery({ srcs, alt, onAt }) {
     window.addEventListener('resize', onResize);
     return () => { window.removeEventListener('resize', onResize); clearTimeout(idle.current); };
   }, []);
-  const go = (slide) => track.current?.scrollTo?.({ left: slide * width(), behavior: 'smooth' });
+  const go = (slide, e) => {
+    e?.preventDefault(); // inside a link (the home cover): the arrows and dots must not open the recipe
+    e?.stopPropagation();
+    track.current?.scrollTo?.({ left: slide * width(), behavior: 'smooth' });
+  };
   const onScroll = () => {
     const el = track.current;
     const slide = Math.round(el.scrollLeft / width());
@@ -94,12 +98,12 @@ function Gallery({ srcs, alt, onAt }) {
           );
         })}
       </div>
-      <button type="button" className="gallery-arrow prev" aria-label="Foto anterior" onClick={() => go(at)}>‹</button>
-      <button type="button" className="gallery-arrow next" aria-label="Próxima foto" onClick={() => go(at + 2)}>›</button>
+      <button type="button" className="gallery-arrow prev" aria-label="Foto anterior" onClick={(e) => go(at, e)}>‹</button>
+      <button type="button" className="gallery-arrow next" aria-label="Próxima foto" onClick={(e) => go(at + 2, e)}>›</button>
       <div className="gallery-dots">
         {srcs.map((src, i) => (
           <button type="button" key={src} className={i === at ? 'on' : ''} aria-label={`Ir para a foto ${i + 1}`}
-            aria-current={i === at} onClick={() => go(i + 1)} />
+            aria-current={i === at} onClick={(e) => go(i + 1, e)} />
         ))}
       </div>
     </div>

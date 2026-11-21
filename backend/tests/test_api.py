@@ -56,7 +56,7 @@ def test_list_is_lightweight_and_newest_first(client, recipe):
     client.post("/api/recipes", json={**RECIPE, "name": "Outro"})
     items = client.get("/api/recipes").get_json()
     assert [i["name"] for i in items] == ["Outro", "Bolo de cenoura"]
-    assert set(items[0]) == {"id", "name", "cat", "catName", "time", "serves", "fav", "img", "imgDate", "more", "moreDates"}
+    assert set(items[0]) == {"id", "name", "cat", "catName", "time", "serves", "fav", "img", "imgDate", "more", "moreDates", "missing"}
 
 
 def test_search_by_name_and_ingredient_ignores_accents(client, recipe):
@@ -319,3 +319,12 @@ def test_ingredient_links_to_an_existing_recipe_only(client, recipe):
     assert client.post("/api/recipes", json=body(9999)).status_code == 422
     own = ok.get_json()["id"]
     assert client.put(f"/api/recipes/{own}", json=body(own)).status_code == 422  # not to itself
+
+
+def test_list_says_what_each_recipe_still_lacks(client, recipe):
+    client.post("/api/recipes", json={**RECIPE, "name": "Sem passos", "steps": []})
+    client.post("/api/recipes", json={**RECIPE, "name": "Sem ingredientes", "sections": [{"title": "x", "items": []}]})
+    client.post("/api/recipes", json={"name": "Vazia", "category": "Doces", "serves": "1 porção"})
+    missing = {r["name"]: r["missing"] for r in client.get("/api/recipes").get_json()}
+    assert missing == {"Bolo de cenoura": [], "Sem passos": ["passos"], "Sem ingredientes": ["ingredientes"],
+                       "Vazia": ["ingredientes", "passos"]}

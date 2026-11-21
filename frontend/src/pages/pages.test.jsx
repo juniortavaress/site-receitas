@@ -843,3 +843,21 @@ describe('Home cover with several photos', () => {
     expect(screen.queryByText('página da receita')).toBeNull();
   });
 });
+
+describe('incomplete recipes', () => {
+  const lacking = { ...summary(), id: 1, name: 'Bolo', missing: ['ingredientes', 'passos'] };
+  it('show an icon saying what is missing, only to the signed-in owner', async () => {
+    mockApi({ 'GET recipes': [lacking, { ...summary(), id: 2, name: 'Pudim', missing: [] }], 'GET categories': cats });
+    renderApp(<Home />);
+    const icons = await screen.findAllByRole('img', { name: /Receita incompleta, faltam: ingredientes e passos/ });
+    expect(icons.length).toBeGreaterThan(0);
+    expect(within(document.querySelector('.grid')).getAllByRole('img', { name: /incompleta/ })).toHaveLength(1);
+  });
+
+  it('are not marked for visitors', async () => {
+    mockApi({ 'GET recipes': [lacking], 'GET categories': cats }, { admin: false });
+    renderApp(<Home />);
+    await screen.findAllByText('Bolo');
+    expect(screen.queryByRole('img', { name: /incompleta/ })).toBeNull();
+  });
+});

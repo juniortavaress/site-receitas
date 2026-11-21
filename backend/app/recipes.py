@@ -19,7 +19,7 @@ SELECT r.id, r.name, r.time, r.serves_n, r.serves_unit, r.fav, r.image, r.image_
 FROM recipes r JOIN categories c ON c.id = r.category_id
 """
 SUMMARY_SQL = """
-SELECT r.id, r.name, r.time, r.serves_n, r.serves_unit, r.fav, r.image, r.image_date,
+SELECT r.id, r.name, r.time, r.serves_n, r.serves_unit, r.fav, r.image, r.image_date, r.sections, r.steps,
        c.slug AS cat, c.name AS cat_name
 FROM recipes r JOIN categories c ON c.id = r.category_id
 """
@@ -44,6 +44,19 @@ def _date_in(raw):
         return datetime.date.fromisoformat(raw).isoformat()
     except ValueError:
         raise ValidationError("invalid date")
+
+
+def _missing(row) -> list:
+    """What the recipe still lacks: 'ingredientes' and/or 'passos' (the page shows it to the signed-in owner only)."""
+    out = []
+    try:
+        if not any(s.get("items") for s in json.loads(row["sections"])):
+            out.append("ingredientes")
+        if not any(s["items"] for s in step_sections(json.loads(row["steps"]))):
+            out.append("passos")
+    except (ValueError, TypeError, ValidationError):
+        pass
+    return out
 
 
 def _summary(row) -> dict:
@@ -117,7 +130,7 @@ def list_recipes():
     more: dict = {}
     for p in get_db().execute("SELECT recipe_id, image, photo_date FROM recipe_photos ORDER BY id").fetchall():
         more.setdefault(p["recipe_id"], []).append((images.url(p["image"], thumb=True), _date_out(p["photo_date"])))
-    return json_etag([{**_summary(r), "more": [m[0] for m in more.get(r["id"], [])],
+    return json_etag([{**_summary(r), "missing": _missing(r), "more": [m[0] for m in more.get(r["id"], [])],
                        "moreDates": [m[1] for m in more.get(r["id"], [])]} for r in rows])
 
 

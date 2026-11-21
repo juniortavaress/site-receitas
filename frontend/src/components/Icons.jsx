@@ -82,3 +82,9 @@ export const UploadIcon = ({ size = 18 }) => (
     <path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
   </svg>
 );
+
+export const AlertIcon = ({ size = 18 }) => (
+  <svg {...base} width={size} height={size} viewBox="0 0 24 24" strokeWidth="2">
+    <circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5" /><path d="M12 16.6v.1" />
+  </svg>
+);

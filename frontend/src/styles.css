@@ -156,6 +156,8 @@ img { max-width: 100%; }
 .card-link { text-decoration: none; color: var(--ink); display: flex; flex-direction: column; gap: 12px; }
 .card-link:hover { color: var(--ink); }
 .card-img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; }
+.card-media { position: relative; flex: none; }
+.card-incomplete { position: absolute; top: 8px; left: 8px; z-index: 3; width: 28px; height: 28px; border-radius: 999px; background: rgba(31, 38, 34, 0.78); color: #F2C14E; display: flex; align-items: center; justify-content: center; cursor: help; }
 .card-photos { position: relative; border-radius: 6px; overflow: hidden; }
 .card-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .card-track::-webkit-scrollbar { display: none; }
@@ -435,6 +437,8 @@ a.polaroid:hover { transform: rotate(var(--tilt, -1.5deg)) translateY(-4px); }
   .card-link { flex: 1; min-width: 0; flex-direction: row; align-items: center; gap: 14px; }
   .card-img, .card .ph { width: 104px; height: 104px; aspect-ratio: auto; flex: none; }
   .card-photos { width: 104px; height: 104px; flex: none; }
+  .card-incomplete { top: 4px; left: 4px; width: 22px; height: 22px; }
+  .card-incomplete svg { width: 14px; height: 14px; }
   .card-track .card-img { flex: 0 0 100%; width: 100%; }
   .card-dots { bottom: 5px; gap: 4px; }
   .card-dots button { width: 5px; height: 5px; }

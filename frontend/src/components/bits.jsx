@@ -4,7 +4,7 @@ import { api } from '../api';
 import { useAuth, useConfirm, useToast } from '../context';
 import { FRACTION_PARTS } from '../format';
 import { forget, refresh, setData, setWhere } from '../store';
-import { HeartIcon, PencilIcon, TrashIcon } from './Icons';
+import { AlertIcon, HeartIcon, PencilIcon, TrashIcon } from './Icons';
 
 /** The site's bowl-with-steam mark; the steam rises when `steaming` (used while loading). */
 export function PotIcon({ size = 44, steaming = false }) {
@@ -228,7 +228,15 @@ export function RecipeCard({ recipe, onlyFavs }) {
   return (
     <div className="card">
       <Link to={`/receitas/${recipe.id}`} className="card-link">
-        <CardPhotos recipe={recipe} />
+        <div className="card-media">
+          <CardPhotos recipe={recipe} />
+          {admin && recipe.missing?.length > 0 && (
+            <span className="card-incomplete" role="img" title={`Faltam: ${recipe.missing.join(' e ')}`}
+              aria-label={`Receita incompleta, faltam: ${recipe.missing.join(' e ')}`}>
+              <AlertIcon />
+            </span>
+          )}
+        </div>
         <span className="card-text">
           <span className="cat-label">{recipe.catName.toLowerCase()}</span>
           <span className="card-title">{recipe.name}</span>

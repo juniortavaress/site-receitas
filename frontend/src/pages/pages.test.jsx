@@ -335,12 +335,16 @@ describe('Recipe', () => {
     expect(screen.getByText('100 ml')).toBeInTheDocument();
   });
 
-  it('keeps a round step for bigger measures like 1200 g', async () => {
+  it('steps a big measure like 1200 g by half the recipe, never below half', async () => {
     mockApi({ 'GET recipes/1': detail({ serves: '1200 g', servesN: 1200, servesUnit: 'g' }) });
     renderApp(<Recipe />, { path: '/receitas/1', route: '/receitas/:id' });
     expect(await screen.findByText('1200 g')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Mais g' }));
-    expect(screen.getByText('1300 g')).toBeInTheDocument();
+    expect(screen.getByText('1800 g')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Menos g' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Menos g' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Menos g' }));
+    expect(screen.getByText('600 g')).toBeInTheDocument();
   });
 
   it('sends only missing, scaled items to the shopping list', async () => {

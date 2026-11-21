@@ -56,7 +56,7 @@ def test_list_is_lightweight_and_newest_first(client, recipe):
     client.post("/api/recipes", json={**RECIPE, "name": "Outro"})
     items = client.get("/api/recipes").get_json()
     assert [i["name"] for i in items] == ["Outro", "Bolo de cenoura"]
-    assert set(items[0]) == {"id", "name", "cat", "catName", "time", "serves", "fav", "img"}
+    assert set(items[0]) == {"id", "name", "cat", "catName", "time", "serves", "fav", "img", "imgDate"}
 
 
 def test_search_by_name_and_ingredient_ignores_accents(client, recipe):

@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS recipes (
   image       TEXT,
   image_orig  TEXT,
   image_crop  TEXT,
+  image_date  DATE,
   fav         INTEGER NOT NULL DEFAULT 0,
   sections    TEXT NOT NULL DEFAULT '[]',
   steps       TEXT NOT NULL DEFAULT '[]',
@@ -58,7 +59,8 @@ CREATE TABLE IF NOT EXISTS recipe_photos (
   recipe_id  INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
   image      TEXT NOT NULL,
   image_orig TEXT NOT NULL,
-  image_crop TEXT
+  image_crop TEXT,
+  photo_date DATE
 );
 CREATE INDEX IF NOT EXISTS idx_recipe_photos_recipe ON recipe_photos(recipe_id);
 """
@@ -68,7 +70,10 @@ POSTGRES_SCHEMA = SQLITE_SCHEMA.replace("INTEGER PRIMARY KEY", "SERIAL PRIMARY K
     "created_at  TIMESTAMPTZ NOT NULL DEFAULT now()",
 )
 
-NEW_COLUMNS = ("image_orig", "image_crop")  # added after the first release; see _migrate
+NEW_COLUMNS = (  # added after the first release: (table, column, type)
+    ("recipes", "image_orig", "TEXT"), ("recipes", "image_crop", "TEXT"),
+    ("recipes", "image_date", "DATE"), ("recipe_photos", "photo_date", "DATE"),
+)
 
 DEFAULT_CATEGORIES = ("Doces", "Massas", "Carnes", "Peixes", "Lanches")
 _pools: dict = {}
@@ -169,18 +174,17 @@ def init_db(config) -> None:
             # Several gunicorn workers boot at once; serialise the schema work.
             conn.execute("SELECT pg_advisory_xact_lock(7265637)")
             conn.execute(POSTGRES_SCHEMA)
-            for col in NEW_COLUMNS:
-                conn.execute(f"ALTER TABLE recipes ADD COLUMN IF NOT EXISTS {col} TEXT")
+            for table, col, kind in NEW_COLUMNS:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {kind}")
             db = Database(conn, postgres=True)
             _seed_categories(db)
         return
     conn = connect_sqlite(config["DB_PATH"])
     with conn:
         conn.executescript(SQLITE_SCHEMA)
-        have = {row[1] for row in conn.execute("PRAGMA table_info(recipes)")}
-        for col in NEW_COLUMNS:
-            if col not in have:
-                conn.execute(f"ALTER TABLE recipes ADD COLUMN {col} TEXT")
+        for table, col, kind in NEW_COLUMNS:
+            if col not in {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
         _seed_categories(Database(conn, postgres=False))
     conn.close()
 

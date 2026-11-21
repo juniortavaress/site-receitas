@@ -1,3 +1,4 @@
+import datetime
 import json
 
 from flask import Blueprint, jsonify, request
@@ -12,16 +13,33 @@ from .parsing import ValidationError, build_search, clean_recipe, normalize, slu
 bp = Blueprint("recipes", __name__)
 
 LIST_SQL = """
-SELECT r.id, r.name, r.time, r.serves_n, r.serves_unit, r.fav, r.image, r.image_orig, r.image_crop,
+SELECT r.id, r.name, r.time, r.serves_n, r.serves_unit, r.fav, r.image, r.image_orig, r.image_crop, r.image_date,
        r.difficulty, r.sections, r.steps, r.nutrition,
        c.slug AS cat, c.name AS cat_name
 FROM recipes r JOIN categories c ON c.id = r.category_id
 """
 SUMMARY_SQL = """
-SELECT r.id, r.name, r.time, r.serves_n, r.serves_unit, r.fav, r.image,
+SELECT r.id, r.name, r.time, r.serves_n, r.serves_unit, r.fav, r.image, r.image_date,
        c.slug AS cat, c.name AS cat_name
 FROM recipes r JOIN categories c ON c.id = r.category_id
 """
+
+
+def _date_out(value):
+    """A DATE column as 'YYYY-MM-DD' (Postgres returns a date, SQLite the text it was given) or None."""
+    return str(value)[:10] if value else None
+
+
+def _date_in(raw):
+    """Validate an optional 'YYYY-MM-DD' sent by the client. None/'' = no date."""
+    if raw in (None, ""):
+        return None
+    if not isinstance(raw, str) or len(raw) != 10:
+        raise ValidationError("invalid date")
+    try:
+        return datetime.date.fromisoformat(raw).isoformat()
+    except ValueError:
+        raise ValidationError("invalid date")
 
 
 def _summary(row) -> dict:
@@ -34,6 +52,7 @@ def _summary(row) -> dict:
         "serves": f"{row['serves_n']} {row['serves_unit']}",
         "fav": bool(row["fav"]),
         "img": images.url(row["image"], thumb=True),
+        "imgDate": _date_out(row["image_date"]),
     }
 
 
@@ -42,8 +61,8 @@ MAX_EXTRA_PHOTOS = 10
 
 def _extra_photos(rid: int) -> list:
     rows = get_db().execute(
-        "SELECT id, image, image_orig, image_crop FROM recipe_photos WHERE recipe_id = ? ORDER BY id", (rid,)).fetchall()
-    return [{"id": r["id"], "token": r["image"], "img": images.url(r["image"]), "thumb": images.url(r["image"], thumb=True),
+        "SELECT id, image, image_orig, image_crop, photo_date FROM recipe_photos WHERE recipe_id = ? ORDER BY id", (rid,)).fetchall()
+    return [{"id": r["id"], "date": _date_out(r["photo_date"]), "token": r["image"], "img": images.url(r["image"]), "thumb": images.url(r["image"], thumb=True),
              "imgOriginal": images.original_url(r["image_orig"]),
              "crop": json.loads(r["image_crop"]) if r["image_crop"] else None} for r in rows]
 
@@ -181,9 +200,9 @@ def set_favorite(rid):
     return jsonify(id=rid, fav=fav)
 
 
-def _photo_payload(token, orig, crop):
+def _photo_payload(token, orig, crop, date=None):
     return dict(img=images.url(token), thumb=images.url(token, thumb=True),
-                imgOriginal=images.original_url(orig), crop=crop)
+                imgOriginal=images.original_url(orig), crop=crop, date=date)
 
 
 @bp.post("/api/recipes/<int:rid>/image")
@@ -197,17 +216,18 @@ def upload_image(rid):
     if not file:
         return _error("image file is required")
     try:
+        date = _date_in(request.form.get("date"))
         token, crop = images.store(file.stream, images.parse_crop(request.form.get("crop")))
-    except images.ImageError as e:
+    except (images.ImageError, ValidationError) as e:
         return _error(str(e))
     except StorageError:
         return _error("photo storage is unavailable, try again", 502)
     db = get_db()
     with db:
-        db.execute("UPDATE recipes SET image = ?, image_orig = ?, image_crop = ? WHERE id = ?",
-                   (token, token, json.dumps(crop), rid))
+        db.execute("UPDATE recipes SET image = ?, image_orig = ?, image_crop = ?, image_date = ? WHERE id = ?",
+                   (token, token, json.dumps(crop), date, rid))
     images.remove(row["image"], row["image_orig"])
-    return jsonify(_photo_payload(token, token, crop))
+    return jsonify(_photo_payload(token, token, crop, date))
 
 
 @bp.put("/api/recipes/<int:rid>/image/crop")
@@ -248,7 +268,7 @@ def delete_image(rid):
         return _error("not found", 404)
     db = get_db()
     with db:
-        db.execute("UPDATE recipes SET image = NULL, image_orig = NULL, image_crop = NULL WHERE id = ?", (rid,))
+        db.execute("UPDATE recipes SET image = NULL, image_orig = NULL, image_crop = NULL, image_date = NULL WHERE id = ?", (rid,))
     images.remove(row["image"], row["image_orig"])
     return "", 204
 
@@ -267,15 +287,16 @@ def add_photo(rid):
     if have >= MAX_EXTRA_PHOTOS:
         return _error(f"at most {MAX_EXTRA_PHOTOS} extra photos per recipe", 409)
     try:
+        date = _date_in(request.form.get("date"))
         token, crop = images.store(file.stream, images.parse_crop(request.form.get("crop")))
-    except images.ImageError as e:
+    except (images.ImageError, ValidationError) as e:
         return _error(str(e))
     except StorageError:
         return _error("photo storage is unavailable, try again", 502)
     with db:
-        pid = db.insert("INSERT INTO recipe_photos (recipe_id, image, image_orig, image_crop) VALUES (?,?,?,?)",
-                        (rid, token, token, json.dumps(crop)))
-    return jsonify(id=pid, token=token, img=images.url(token), thumb=images.url(token, thumb=True),
+        pid = db.insert("INSERT INTO recipe_photos (recipe_id, image, image_orig, image_crop, photo_date) VALUES (?,?,?,?,?)",
+                        (rid, token, token, json.dumps(crop), date))
+    return jsonify(id=pid, date=date, token=token, img=images.url(token), thumb=images.url(token, thumb=True),
                    imgOriginal=images.original_url(token), crop=crop), 201
 
 
@@ -296,10 +317,12 @@ def _all_photos(row) -> list:
     """The cover (if any) followed by the extras, each as {token, orig, crop, row_id}."""
     out = []
     if row["image"]:
-        out.append({"token": row["image"], "orig": row["image_orig"], "crop": row["image_crop"], "row_id": None})
+        out.append({"token": row["image"], "orig": row["image_orig"], "crop": row["image_crop"],
+                    "date": row["image_date"], "row_id": None})
     for r in get_db().execute(
-            "SELECT id, image, image_orig, image_crop FROM recipe_photos WHERE recipe_id = ? ORDER BY id", (row["id"],)).fetchall():
-        out.append({"token": r["image"], "orig": r["image_orig"], "crop": r["image_crop"], "row_id": r["id"]})
+            "SELECT id, image, image_orig, image_crop, photo_date FROM recipe_photos WHERE recipe_id = ? ORDER BY id", (row["id"],)).fetchall():
+        out.append({"token": r["image"], "orig": r["image_orig"], "crop": r["image_crop"],
+                    "date": r["photo_date"], "row_id": r["id"]})
     return out
 
 
@@ -363,12 +386,36 @@ def order_photos(rid):
     spare = [p["row_id"] for p in current if p["row_id"] is not None]
     with db:
         cover = wanted[0] if wanted else None
-        db.execute("UPDATE recipes SET image = ?, image_orig = ?, image_crop = ? WHERE id = ?",
-                   (cover and cover["token"], cover and cover["orig"], cover and cover["crop"], rid))
+        db.execute("UPDATE recipes SET image = ?, image_orig = ?, image_crop = ?, image_date = ? WHERE id = ?",
+                   (cover and cover["token"], cover and cover["orig"], cover and cover["crop"], cover and cover["date"], rid))
         rest = wanted[1:]
         for row_id, p in zip(spare, rest):
-            db.execute("UPDATE recipe_photos SET image = ?, image_orig = ?, image_crop = ? WHERE id = ?",
-                       (p["token"], p["orig"], p["crop"], row_id))
+            db.execute("UPDATE recipe_photos SET image = ?, image_orig = ?, image_crop = ?, photo_date = ? WHERE id = ?",
+                       (p["token"], p["orig"], p["crop"], p["date"], row_id))
         for row_id in spare[len(rest):]:
             db.execute("DELETE FROM recipe_photos WHERE id = ?", (row_id,))
     return jsonify(photos=_extra_photos(rid), imgToken=cover and cover["token"])
+
+
+@bp.put("/api/recipes/<int:rid>/photos/date")
+@admin_required
+def set_photo_date(rid):
+    """Set (or clear, with null) the date of one photo, cover or extra, found by its token."""
+    row = _fetch(rid)
+    if not row:
+        return _error("not found", 404)
+    body = request.get_json(silent=True) or {}
+    found = next((p for p in _all_photos(row) if p["token"] == body.get("token")), None)
+    if not found:
+        return _error("not found", 404)
+    try:
+        date = _date_in(body.get("date"))
+    except ValidationError as e:
+        return _error(str(e))
+    db = get_db()
+    with db:
+        if found["row_id"] is None:
+            db.execute("UPDATE recipes SET image_date = ? WHERE id = ?", (date, rid))
+        else:
+            db.execute("UPDATE recipe_photos SET photo_date = ? WHERE id = ?", (date, found["row_id"]))
+    return jsonify(token=found["token"], date=date)

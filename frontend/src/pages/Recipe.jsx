@@ -133,7 +133,8 @@ function RecipeView({ r }) {
         {from && <button type="button" className="back-link" onClick={() => navigate(-1)}>← Voltar para {from.name}</button>}
       </div>
       <div className="hero-photo">
-        <Polaroid src={r.img} alt={r.name} tilt={1.5} more={(r.photos || []).map((p) => p.img)} />
+        <Polaroid src={r.img} alt={r.name} tilt={1.5} more={(r.photos || []).map((p) => p.img)}
+          dates={[r.imgDate, ...(r.photos || []).map((p) => p.date)]} />
       </div>
     </section>
   );

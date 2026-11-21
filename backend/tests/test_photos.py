@@ -302,3 +302,40 @@ def test_crop_of_any_photo_can_be_changed_by_token(client, recipe, app):
     assert client.put(f"/api/recipes/{rid}/photos/crop", json={"token": "nope", "crop": {"x": 0, "y": 0, "w": 0.5}}).status_code == 404
     assert client.put(f"/api/recipes/{rid}/photos/crop", json={"token": new["token"], "crop": {"x": 0, "y": 0, "w": 9}}).status_code == 422
     assert len(files(app)) == 6
+
+
+def test_each_photo_has_its_own_date_that_follows_it_when_reordered(client, anon, recipe):
+    rid = recipe["id"]
+    assert client.get(f"/api/recipes/{rid}").get_json()["imgDate"] is None  # no photo, no date
+    cover = client.post(f"/api/recipes/{rid}/image", data={"image": (jpeg(scene()), "p.jpg"), "date": "2025-08-15"}).get_json()
+    assert cover["date"] == "2025-08-15"
+    a = client.post(f"/api/recipes/{rid}/photos", data={"image": (jpeg(scene()), "p.jpg"), "date": "2024-01-02"}).get_json()
+    b = add_photo(client, rid).get_json()  # no date given: stays empty, never "today"
+    assert (a["date"], b["date"]) == ("2024-01-02", None)
+    d = client.get(f"/api/recipes/{rid}").get_json()
+    assert d["imgDate"] == "2025-08-15" and [p["date"] for p in d["photos"]] == ["2024-01-02", None]
+    assert client.get("/api/recipes").get_json()[0]["imgDate"] == "2025-08-15"
+    r = client.put(f"/api/recipes/{rid}/photos/order", json={"order": [a["token"], d["imgToken"], b["token"]]})
+    assert r.status_code == 200
+    d = client.get(f"/api/recipes/{rid}").get_json()
+    assert d["imgDate"] == "2024-01-02" and [p["date"] for p in d["photos"]] == ["2025-08-15", None]
+
+
+def test_a_photo_date_can_be_set_cleared_and_is_validated(client, anon, recipe):
+    rid = recipe["id"]
+    cover = upload(client, rid).get_json()
+    a = add_photo(client, rid).get_json()
+    url = f"/api/recipes/{rid}/photos/date"
+    assert client.put(url, json={"token": a["token"], "date": "2023-05-06"}).status_code == 200
+    assert client.put(url, json={"token": client.get(f"/api/recipes/{rid}").get_json()["imgToken"], "date": "2022-01-01"}).status_code == 200
+    d = client.get(f"/api/recipes/{rid}").get_json()
+    assert d["imgDate"] == "2022-01-01" and d["photos"][0]["date"] == "2023-05-06"
+    assert client.put(url, json={"token": a["token"], "date": None}).status_code == 200
+    assert client.get(f"/api/recipes/{rid}").get_json()["photos"][0]["date"] is None
+    for bad in ("2025-13-40", "ontem", 20250101):
+        assert client.put(url, json={"token": a["token"], "date": bad}).status_code == 422
+    assert client.post(f"/api/recipes/{rid}/photos", data={"image": (jpeg(scene()), "p.jpg"), "date": "x"}).status_code == 422
+    assert client.put(url, json={"token": "nope", "date": "2022-01-01"}).status_code == 404
+    assert anon.put(url, json={"token": a["token"], "date": "2022-01-01"}).status_code == 401
+    assert client.delete(f"/api/recipes/{rid}/image").status_code == 204
+    assert client.get(f"/api/recipes/{rid}").get_json()["imgDate"] is None

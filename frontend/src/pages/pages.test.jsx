@@ -802,3 +802,12 @@ describe('RecipeForm', () => {
     expect(put.body.serves).toBe('10 fatias');
   });
 });
+
+describe('photo dates', () => {
+  it('shows the date of the photo in view, and nothing when it has none', () => {
+    const { rerender } = render(<Polaroid src="/uploads/capa.webp" alt="Bolo" dates={['2025-08-15']} />);
+    expect(screen.getByText('Foto de 15/08/2025')).toBeInTheDocument();
+    rerender(<Polaroid src="/uploads/capa.webp" alt="Bolo" dates={[null]} />);
+    expect(screen.queryByText(/Foto de/)).toBeNull();
+  });
+});

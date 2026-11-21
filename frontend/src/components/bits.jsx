@@ -48,7 +48,7 @@ function WaitPhoto({ src, alt, className }) {
  * copy of the first after the last, so there is a photo on both sides from the start. When a swipe lands on
  * a copy, the row jumps (unseen) to the real photo.
  */
-function Gallery({ srcs, alt }) {
+function Gallery({ srcs, alt, onAt }) {
   const n = srcs.length;
   const slides = [srcs[n - 1], ...srcs, srcs[0]];
   const track = useRef(null);
@@ -66,7 +66,9 @@ function Gallery({ srcs, alt }) {
   const onScroll = () => {
     const el = track.current;
     const slide = Math.round(el.scrollLeft / width());
-    setAt(((slide - 1) % n + n) % n);
+    const real = ((slide - 1) % n + n) % n;
+    setAt(real);
+    onAt?.(real);
     // Reaching either copy: move by exactly one lap to the identical real photo. The picture on screen does
     // not change, so this is invisible even in the middle of a swipe.
     const lap = n * width();
@@ -104,12 +106,22 @@ function Gallery({ srcs, alt }) {
   );
 }
 
-export function Polaroid({ src, alt, to, tilt = -1.5, className = '', busy, more = [] }) {
+/** '2025-08-15' -> '15/08/2025' (no Date object: that would shift the day with the time zone). */
+export function fmtDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+
+/** `dates` lines up with [src, ...more]: the date of each photo (null = unknown), shown for the photo in view. */
+export function Polaroid({ src, alt, to, tilt = -1.5, className = '', busy, more = [], dates = [] }) {
+  const [at, setAt] = useState(0);
+  const when = fmtDate(dates[Math.min(at, more.length)]);
   const inner = (
     <>
-      {src && more.length ? <Gallery srcs={[src, ...more]} alt={alt} />
+      {src && more.length ? <Gallery srcs={[src, ...more]} alt={alt} onAt={setAt} />
         : src ? <WaitPhoto src={src} alt={alt} className="polaroid-img" /> : <Photo alt={alt} className="polaroid-img" busy={busy} />}
       <p className="polaroid-cap">{alt}</p>
+      {when && <p className="polaroid-date">Foto de {when}</p>}
     </>
   );
   const style = { '--tilt': `${tilt}deg` };

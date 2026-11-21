@@ -424,9 +424,30 @@ describe('RecipeForm', () => {
     expect(post.body).toMatchObject({
       name: 'Bolo de cenoura', category: 'massas', difficulty: 'Fácil',
       sections: [{ title: '', items: ['2 ovos', '1 xícara de leite'] }],
-      steps: ['Misture tudo.', ''],
+      steps: [{ title: '', items: ['Misture tudo.'] }],
       nutrition: { serving: '', values: { kcal: '260' } },
     });
+  });
+
+  it('splits the method into named parts', async () => {
+    const calls = mockApi({
+      'GET categories': cats, 'POST recipes': { ...detail(), id: 7 }, 'GET recipes': [], 'GET recipes/7': detail(),
+    });
+    renderApp(<RecipeForm />, { path: '/receitas/nova', route: '/receitas/nova' });
+    await screen.findByRole('option', { name: 'Massas' });
+    await userEvent.type(screen.getByLabelText('Nome da receita'), 'Coxinha');
+    await userEvent.type(screen.getByLabelText('Nome da parte 1 do preparo'), 'Recheio');
+    await userEvent.type(screen.getByLabelText('Passo 1'), 'Refogue.');
+    await userEvent.click(screen.getAllByRole('button', { name: '+ Nova parte' })[1]);
+    await userEvent.type(screen.getByLabelText('Nome da parte 2 do preparo'), 'Massa');
+    await userEvent.type(screen.getAllByLabelText('Passo 1')[1], 'Ferva.');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar receita' }));
+
+    await screen.findByText('página da receita');
+    const post = calls.find((c) => c.method === 'POST' && c.path === 'recipes');
+    expect(post.body.steps).toEqual([
+      { title: 'Recheio', items: ['Refogue.'] }, { title: 'Massa', items: ['Ferva.'] },
+    ]);
   });
 
   it('requires a name', async () => {

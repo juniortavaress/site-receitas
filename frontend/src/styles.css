@@ -232,6 +232,8 @@ img { max-width: 100%; }
 .steps .h2 { font-size: 34px; margin-bottom: 24px; }
 .steps ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 28px; }
 .steps li { display: flex; gap: 22px; align-items: flex-start; }
+.step-group + .step-group { margin-top: 36px; }
+.step-group .group-title { font-size: 28px; margin: 0 0 16px; }
 .steps p { margin: 4px 0 0; font-size: 19px; line-height: 1.65; white-space: pre-line; }
 .num { font-family: var(--serif); font-size: 40px; font-weight: 600; color: var(--rust); line-height: 1; width: 40px; flex: none; }
 .num.sm { font-size: 26px; width: 26px; line-height: 1.6; }

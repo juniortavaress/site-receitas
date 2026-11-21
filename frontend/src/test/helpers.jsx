@@ -49,5 +49,5 @@ export const detail = (over = {}) => ({
     { title: 'Massa', items: [{ q: 3, t: 'ovos' }, { q: 1.5, t: 'xícara de açúcar' }] },
     { title: 'Cobertura', items: [{ q: 300, t: 'g de frutas' }] },
   ],
-  steps: ['Misture.', 'Asse.'], nutrition: { serving: '1 fatia (80 g)', values: { kcal: '260' } }, ...over,
+  steps: [{ title: '', items: ['Misture.', 'Asse.'] }], nutrition: { serving: '1 fatia (80 g)', values: { kcal: '260' } }, ...over,
 });

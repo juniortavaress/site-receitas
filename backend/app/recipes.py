@@ -7,7 +7,7 @@ from .auth import admin_required
 from .db import get_db
 from .http import json_etag
 from .storage import StorageError
-from .parsing import ValidationError, build_search, clean_recipe, normalize, slugify
+from .parsing import ValidationError, build_search, clean_recipe, normalize, slugify, step_sections
 
 bp = Blueprint("recipes", __name__)
 
@@ -47,7 +47,7 @@ def _detail(row) -> dict:
         servesUnit=row["serves_unit"],
         difficulty=row["difficulty"],
         sections=json.loads(row["sections"]),
-        steps=json.loads(row["steps"]),
+        steps=step_sections(json.loads(row["steps"])),  # older rows hold a flat list
         nutrition=json.loads(row["nutrition"]) if row["nutrition"] else None,
     )
     return out

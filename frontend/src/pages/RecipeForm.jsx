@@ -20,6 +20,7 @@ export function withTrailingBlank(values) {
 }
 
 const blankSection = () => ({ title: '', values: [''] });
+const blankSteps = () => ({ title: '', values: ['', ''] });
 
 function fromRecipe(r) {
   return {
@@ -31,7 +32,7 @@ function fromRecipe(r) {
     sections: r.sections.length
       ? r.sections.map((s) => ({ title: s.title, values: withTrailingBlank(s.items.map(lineText)) }))
       : [blankSection()],
-    steps: r.steps.length ? r.steps : ['', ''],
+    steps: r.steps.length ? r.steps.map((s) => ({ title: s.title, values: s.items })) : [blankSteps()],
     nutOn: !!r.nutrition,
     serving: r.nutrition?.serving || '',
     nut: r.nutrition?.values || {},
@@ -40,7 +41,7 @@ function fromRecipe(r) {
 
 const EMPTY = {
   name: '', category: '', time: '', serves: '', difficulty: 'Fácil',
-  sections: [blankSection()], steps: ['', ''], nutOn: false, serving: '', nut: {},
+  sections: [blankSection()], steps: [blankSteps()], nutOn: false, serving: '', nut: {},
 };
 
 export default function RecipeForm() {
@@ -139,6 +140,9 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
   const setSection = (si, patch) =>
     set({ sections: f.sections.map((s, i) => (i === si ? { ...s, ...patch } : s)) });
 
+  const setStepSection = (si, patch) =>
+    set({ steps: f.steps.map((s, i) => (i === si ? { ...s, ...patch } : s)) });
+
   function onIngredient(si, ii, value) {
     const values = f.sections[si].values.slice();
     values[ii] = value;
@@ -170,7 +174,7 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
       serves: f.serves,
       difficulty: f.difficulty,
       sections: f.sections.map((s) => ({ title: s.title, items: s.values.filter((v) => v.trim()) })),
-      steps: f.steps,
+      steps: f.steps.map((s) => ({ title: s.title, items: s.values.filter((v) => v.trim()) })),
       nutrition: f.nutOn ? { serving: f.serving, values: f.nut } : null,
     };
     try {
@@ -304,16 +308,24 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
 
           <div className="panel">
             <h2 className="h2 sm">Modo de preparo</h2>
-            <p className="hint">Escreva cada passo separado.</p>
-            {f.steps.map((s, i) => (
-              <div className="step-row" key={i}>
-                <span className="num sm">{i + 1}</span>
-                <label htmlFor={`passo${i}`} className="sr-only">Passo {i + 1}</label>
-                <textarea id={`passo${i}`} rows={2} className="input" placeholder="Descreva o passo" value={s} maxLength={2000}
-                  onChange={(e) => set({ steps: f.steps.map((x, xi) => (xi === i ? e.target.value : x)) })} />
+            <p className="hint">Escreva cada passo separado. Separe em partes se precisar, como recheio e massa.</p>
+            {f.steps.map((sec, si) => (
+              <div className="sec" key={si}>
+                <label htmlFor={`parteP${si}`} className="sr-only">Nome da parte {si + 1} do preparo</label>
+                <input id={`parteP${si}`} className="sec-title" placeholder="Nome da parte (ex: Recheio)" value={sec.title} maxLength={80}
+                  onChange={(e) => setStepSection(si, { title: e.target.value })} />
+                {sec.values.map((s, i) => (
+                  <div className="step-row" key={i}>
+                    <span className="num sm">{i + 1}</span>
+                    <label htmlFor={`passo${si}_${i}`} className="sr-only">Passo {i + 1}</label>
+                    <textarea id={`passo${si}_${i}`} rows={2} className="input" placeholder="Descreva o passo" value={s} maxLength={2000}
+                      onChange={(e) => setStepSection(si, { values: sec.values.map((x, xi) => (xi === i ? e.target.value : x)) })} />
+                  </div>
+                ))}
+                <button type="button" className="text-btn" onClick={() => setStepSection(si, { values: [...sec.values, ''] })}>+ Adicionar passo</button>
               </div>
             ))}
-            <button type="button" className="text-btn" onClick={() => set({ steps: [...f.steps, ''] })}>+ Adicionar passo</button>
+            <button type="button" className="text-btn" onClick={() => set({ steps: [...f.steps, blankSteps()] })}>+ Nova parte</button>
           </div>
 
           <div className="panel">

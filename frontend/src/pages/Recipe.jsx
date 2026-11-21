@@ -167,14 +167,19 @@ function RecipeView({ r }) {
         </aside>
         <div className="steps">
           <h2 className="h2">Modo de preparo</h2>
-          <ol>
-            {r.steps.map((s, i) => (
-              <li key={i}>
-                <span className="num">{i + 1}</span>
-                <p>{s}</p>
-              </li>
-            ))}
-          </ol>
+          {r.steps.map((sec, si) => (
+            <div className="step-group" key={si}>
+              {sec.title && <p className="group-title">{sec.title}</p>}
+              <ol>
+                {sec.items.map((s, i) => (
+                  <li key={i}>
+                    <span className="num">{i + 1}</span>
+                    <p>{s}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
         </div>
       </section>
     </Layout>

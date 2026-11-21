@@ -49,7 +49,7 @@ def test_create_and_get_recipe(client, recipe):
     assert recipe["servesN"] == 10 and recipe["servesUnit"] == "fatias"
     assert recipe["sections"][0]["items"][2] == {"q": 0.5, "t": "xícara de óleo"}
     got = client.get(f"/api/recipes/{recipe['id']}").get_json()
-    assert got["steps"] == RECIPE["steps"] and got["nutrition"] is None
+    assert got["steps"] == [{"title": "", "items": RECIPE["steps"]}] and got["nutrition"] is None
 
 
 def test_list_is_lightweight_and_newest_first(client, recipe):

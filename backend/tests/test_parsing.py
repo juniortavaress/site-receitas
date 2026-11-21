@@ -40,13 +40,23 @@ def test_clean_recipe_drops_empty_lines_and_sections():
     })
     assert out["name"] == "Bolo"
     assert out["sections"] == [{"title": "A", "items": [{"q": 2, "t": "ovos"}]}]
-    assert out["steps"] == ["a"]
+    assert out["steps"] == [{"title": "", "items": ["a"]}]
     assert out["difficulty"] == "Fácil"
+
+
+def test_steps_accept_sections_and_drop_empty_ones():
+    out = clean_recipe({
+        "name": "x", "category": "d",
+        "steps": [{"title": " Recheio ", "items": ["a", " "]}, {"title": "vazia", "items": [""]},
+                  {"title": "Massa", "items": ["b", "c"]}],
+    })
+    assert out["steps"] == [{"title": "Recheio", "items": ["a"]}, {"title": "Massa", "items": ["b", "c"]}]
 
 
 @pytest.mark.parametrize("bad", [
     None, [], {"category": "Doces"}, {"name": "x"}, {"name": "x" * 500, "category": "d"},
     {"name": "x", "category": "d", "steps": "nope"},
+    {"name": "x", "category": "d", "steps": ["a", {"title": "b", "items": ["c"]}]},
     {"name": "x", "category": "d", "sections": [{"items": [{"q": -1, "t": "a"}]}]},
     {"name": "x", "category": "d", "nutrition": {"values": {"kcal": "abc"}}},
 ])

@@ -115,6 +115,35 @@ def _clean_sections(raw) -> list[dict]:
     return sections
 
 
+def step_sections(raw) -> list[dict]:
+    """Normalise the method to [{'title', 'items': [str]}].
+
+    Accepts the sectioned shape or the older flat list of strings (one untitled section).
+    Blank steps and empty sections are dropped.
+    """
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or len(raw) > MAX_SECTIONS + MAX_STEPS:
+        raise ValidationError("steps must be a list")
+    if all(isinstance(x, str) for x in raw):
+        raw = [{"title": "", "items": raw}]
+    sections = []
+    total = 0
+    for sec in raw:
+        if not isinstance(sec, dict) or not isinstance(sec.get("items") or [], list):
+            raise ValidationError("invalid step section")
+        title = _text(sec.get("title"), "step section title", 80)
+        items = [s for s in (_text(x, "step", MAX_STEP) for x in sec.get("items") or []) if s]
+        total += len(items)
+        if total > MAX_STEPS:
+            raise ValidationError("too many steps")
+        if items:
+            sections.append({"title": title, "items": items})
+    if len(sections) > MAX_SECTIONS:
+        raise ValidationError("too many step sections")
+    return sections
+
+
 def _clean_nutrition(raw):
     if not raw:
         return None
@@ -161,10 +190,7 @@ def clean_recipe(data, partial: bool = False) -> dict:
     if not partial or "sections" in data:
         out["sections"] = _clean_sections(data.get("sections"))
     if not partial or "steps" in data:
-        steps = data.get("steps") or []
-        if not isinstance(steps, list) or len(steps) > MAX_STEPS:
-            raise ValidationError("steps must be a list")
-        out["steps"] = [s for s in (_text(x, "step", MAX_STEP) for x in steps) if s]
+        out["steps"] = step_sections(data.get("steps"))
     if not partial or "nutrition" in data:
         out["nutrition"] = _clean_nutrition(data.get("nutrition"))
     return out

@@ -86,7 +86,7 @@ export default function Home() {
         <div className="section-head">
           <h2 className="h2">{q ? `Resultados para “${q}”` : 'Minhas receitas'}</h2>
           <div className="chips">
-            <button type="button" className={!cat ? 'on' : ''} onClick={() => setParams({})}>Todas</button>
+            <button type="button" className={!cat ? 'on' : ''} onClick={() => setParams({})}>Todas{all.data ? ` (${base.length})` : ''}</button>
             {(cats.data || []).map((c) => (
               <button type="button" key={c.slug} className={cat === c.slug ? 'on' : ''}
                 onClick={() => setParams({ c: c.slug })}>{c.name}</button>

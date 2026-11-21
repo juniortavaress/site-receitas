@@ -31,6 +31,7 @@ describe('Home', () => {
     renderApp(<Home />);
     expect(await screen.findByRole('heading', { name: 'Minhas receitas' })).toBeInTheDocument();
     await screen.findAllByText('Talharim');
+    expect(screen.getByRole('button', { name: `Todas (${list.length})` })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Massas' }));
     const grid = document.querySelector('.grid');
     expect(within(grid).queryByText('Bolo')).toBeNull();

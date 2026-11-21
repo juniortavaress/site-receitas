@@ -309,6 +309,10 @@ img { max-width: 100%; }
 .sec-title { width: 100%; font-family: var(--hand); font-size: 26px; font-weight: 700; color: var(--rust); border: 0; border-bottom: 1px dashed var(--line); background: transparent; padding: 4px 0; outline: none; }
 .ing { display: flex; gap: 10px; align-items: center; padding: 6px 0; }
 .ing span { color: var(--rust); font-size: 20px; }
+.link-btn { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: #8A7A69; cursor: pointer; }
+.link-btn.on { color: var(--rust); border-color: var(--rust); }
+.link-select { flex: 0 1 190px; min-width: 0; }
+.ing-link { color: var(--rust); text-decoration: underline; text-underline-offset: 3px; }
 .step-row { display: flex; gap: 14px; align-items: flex-start; padding: 6px 0; }
 .step-row textarea { resize: vertical; }
 .text-btn { margin-top: 12px; font-size: 15px; font-weight: 600; color: var(--rust); background: transparent; border: 0; padding: 10px 0; }

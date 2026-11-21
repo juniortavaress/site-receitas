@@ -99,10 +99,18 @@ def _clean_sections(raw) -> list[dict]:
             if isinstance(it, str):
                 parsed = parse_line(_text(it, "ingredient", MAX_TEXT))
             elif isinstance(it, dict):
-                q = it.get("q")
-                if q is not None and (isinstance(q, bool) or not isinstance(q, (int, float)) or q < 0):
-                    raise ValidationError("invalid ingredient quantity")
-                parsed = {"q": q, "t": _text(it.get("t"), "ingredient", MAX_TEXT)}
+                if "line" in it:  # free text ("1 massa de pizza"), split into quantity and text like a plain string
+                    parsed = parse_line(_text(it["line"], "ingredient", MAX_TEXT))
+                else:
+                    q = it.get("q")
+                    if q is not None and (isinstance(q, bool) or not isinstance(q, (int, float)) or q < 0):
+                        raise ValidationError("invalid ingredient quantity")
+                    parsed = {"q": q, "t": _text(it.get("t"), "ingredient", MAX_TEXT)}
+                rid = it.get("rid")  # the ingredient is itself a recipe on the site (e.g. the pizza dough)
+                if rid is not None:
+                    if isinstance(rid, bool) or not isinstance(rid, int) or rid < 1:
+                        raise ValidationError("invalid linked recipe")
+                    parsed["rid"] = rid
             else:
                 raise ValidationError("invalid ingredient")
             if parsed["t"] or parsed["q"] is not None:

@@ -309,3 +309,13 @@ def test_service_worker_and_manifest_are_never_cached(app, anon):
         open(os.path.join(dist, name), "w").write("x")
     assert anon.get("/sw.js").headers["Cache-Control"] == "no-cache"
     assert anon.get("/manifest.webmanifest").headers["Cache-Control"] == "no-cache"
+
+
+def test_ingredient_links_to_an_existing_recipe_only(client, recipe):
+    def body(rid):
+        return {**RECIPE, "name": "Pizza", "sections": [{"title": "", "items": [{"line": "1 massa", "rid": rid}]}]}
+    ok = client.post("/api/recipes", json=body(recipe["id"]))
+    assert ok.status_code == 201 and ok.get_json()["sections"][0]["items"] == [{"q": 1, "t": "massa", "rid": recipe["id"]}]
+    assert client.post("/api/recipes", json=body(9999)).status_code == 422
+    own = ok.get_json()["id"]
+    assert client.put(f"/api/recipes/{own}", json=body(own)).status_code == 422  # not to itself

@@ -349,6 +349,19 @@ describe('Recipe', () => {
     expect(screen.queryByText('Tabela nutricional')).toBeNull();
   });
 
+  it('links an ingredient to another recipe, but only while that recipe exists', async () => {
+    const withLink = detail({ sections: [{ title: '', items: [{ q: 1, t: 'massa de pizza', rid: 20 }, { q: 2, t: 'ovos' }] }] });
+    mockApi({ 'GET recipes/1': withLink, 'GET recipes': [{ id: 20, name: 'Massa' }] });
+    const first = renderApp(<Recipe />, { path: '/receitas/1', route: '/receitas/:id' });
+    expect(await screen.findByRole('link', { name: 'massa de pizza' })).toHaveAttribute('href', '/receitas/20');
+    expect(screen.queryByRole('link', { name: 'ovos' })).toBeNull();
+    first.unmount();
+    mockApi({ 'GET recipes/1': withLink, 'GET recipes': [] }); // the linked recipe was deleted
+    renderApp(<Recipe />, { path: '/receitas/1', route: '/receitas/:id' });
+    await screen.findByText('Ingredientes');
+    expect(screen.queryByRole('link', { name: 'massa de pizza' })).toBeNull();
+  });
+
   it('handles a missing recipe', async () => {
     mockApi({});
     renderApp(<Recipe />, { path: '/receitas/9', route: '/receitas/:id' });
@@ -428,6 +441,24 @@ describe('RecipeForm', () => {
       steps: [{ title: '', items: ['Misture tudo.'] }],
       nutrition: { serving: '', values: { kcal: '260' } },
     });
+  });
+
+  it('links an ingredient to another recipe', async () => {
+    const calls = mockApi({
+      'GET categories': cats, 'GET recipes': [{ id: 20, name: 'Massa de pizza' }],
+      'POST recipes': { ...detail(), id: 7 }, 'GET recipes/7': detail(),
+    });
+    renderApp(<RecipeForm />, { path: '/receitas/nova', route: '/receitas/nova' });
+    await screen.findByRole('option', { name: 'Massas' });
+    await userEvent.type(screen.getByLabelText('Nome da receita'), 'Pizza Paulista');
+    await userEvent.type(screen.getByLabelText('Ingrediente 1'), '1 massa de pizza');
+    await userEvent.click(screen.getByRole('button', { name: 'Ligar o ingrediente 1 a uma receita' }));
+    await userEvent.selectOptions(screen.getByLabelText('Receita ligada ao ingrediente 1'), '20');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar receita' }));
+
+    await screen.findByText('página da receita');
+    const post = calls.find((c) => c.method === 'POST' && c.path === 'recipes');
+    expect(post.body.sections).toEqual([{ title: '', items: [{ line: '1 massa de pizza', rid: 20 }] }]);
   });
 
   it('splits the method into named parts', async () => {

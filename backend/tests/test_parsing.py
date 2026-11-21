@@ -74,3 +74,16 @@ def test_nutrition_keeps_only_filled_known_keys():
 def test_build_search_is_accent_insensitive():
     s = build_search("Salmão", [{"title": "", "items": [{"q": 1, "t": "Coco ralado"}]}])
     assert "salmao" in s and "coco ralado" in s
+
+
+def test_ingredient_can_link_to_another_recipe():
+    out = clean_recipe({"name": "x", "category": "d", "sections": [
+        {"title": "", "items": [{"line": "1 massa de pizza", "rid": 7}, "sal", {"q": 2, "t": "ovos"}]}]})
+    assert out["sections"][0]["items"] == [
+        {"q": 1, "t": "massa de pizza", "rid": 7}, {"q": None, "t": "sal"}, {"q": 2, "t": "ovos"}]
+
+
+@pytest.mark.parametrize("rid", [0, -1, "7", 1.5, True])
+def test_invalid_recipe_link_is_rejected(rid):
+    with pytest.raises(ValidationError):
+        clean_recipe({"name": "x", "category": "d", "sections": [{"items": [{"line": "massa", "rid": rid}]}]})

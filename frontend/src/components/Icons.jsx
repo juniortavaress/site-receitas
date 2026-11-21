@@ -59,7 +59,13 @@ export const CameraIcon = () => (
   </svg>
 );
 
-export const PencilIcon = ({ size = 18 }) => (
+export const LinkIcon = ({ size = 18 }) => (
+  <svg {...base} width={size} height={size} viewBox="0 0 24 24" strokeWidth="1.8">
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" />
+  </svg>
+);
+
+export const PencilIcon =({ size = 18 }) => (
   <svg {...base} width={size} height={size} viewBox="0 0 24 24" strokeWidth="1.8">
     <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="m13.5 6.5 4 4" />
   </svg>

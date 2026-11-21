@@ -68,12 +68,15 @@ function RecipeView({ r }) {
 
   const step = r.servesN >= 8 ? 2 : 1;
   const k = serves / r.servesN;
+  const every = useData('recipes'); // an ingredient can link to another recipe, unless that one was deleted
+  const exists = new Set((every.data || []).map((x) => x.id));
   const sections = r.sections.map((s, si) => ({
     title: s.title,
     items: s.items.map((it, ii) => ({
       key: `${si}-${ii}`,
       qty: scaleQty(it.q, k, it.t),
       name: it.t,
+      rid: exists.has(it.rid) ? it.rid : null,
     })),
   }));
   const missing = sections.flatMap((s) => s.items).filter((i) => !have[i.key]);
@@ -136,7 +139,10 @@ function RecipeView({ r }) {
                 {s.items.map((i) => (
                   <label key={i.key} className={`check ${have[i.key] ? 'done' : ''}`}>
                     <input type="checkbox" checked={!!have[i.key]} onChange={() => toggleHave(i.key)} />
-                    <span><Qty value={i.qty} /> {i.name}</span>
+                    <span>
+                      <Qty value={i.qty} />{' '}
+                      {i.rid ? <Link to={`/receitas/${i.rid}`} className="ing-link" title="Ver a receita">{i.name}</Link> : i.name}
+                    </span>
                   </label>
                 ))}
               </div>

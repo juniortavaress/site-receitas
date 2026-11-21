@@ -91,6 +91,12 @@ def _write(rid, data):
     fields = clean_recipe(data)
     cat_id = _category_id(fields.pop("category"))
     sections = fields["sections"]
+    linked = {it["rid"] for s in sections for it in s["items"] if "rid" in it}
+    if linked:
+        marks = ",".join("?" * len(linked))
+        found = {r["id"] for r in get_db().execute(f"SELECT id FROM recipes WHERE id IN ({marks})", tuple(linked)).fetchall()}
+        if linked - found or rid in linked:
+            raise ValidationError("unknown linked recipe")
     values = (
         fields["name"], cat_id, fields["time"], fields["serves_n"], fields["serves_unit"],
         fields["difficulty"], json.dumps(sections, ensure_ascii=False),

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import Layout, { Hero } from '../components/Layout';
-import { CameraIcon, PencilIcon, TrashIcon, UploadIcon } from '../components/Icons';
+import { CameraIcon, LinkIcon, PencilIcon, TrashIcon, UploadIcon } from '../components/Icons';
 import { Loading } from '../components/bits';
 import CroppedPreview from '../components/CroppedPreview';
 import PhotoCropper from '../components/PhotoCropper';
@@ -12,14 +12,19 @@ import { prepareUpload } from '../lib/crop';
 import { forget, refresh, useData } from '../store';
 
 /** Keep exactly one empty line at the end so there is always a place to type the next ingredient. */
-export function withTrailingBlank(values) {
+export function withTrailingBlank(values, blank = '', isBlank = (x) => x === '') {
   const v = values.slice();
-  while (v.length > 1 && v[v.length - 1] === '' && v[v.length - 2] === '') v.pop();
-  if (v[v.length - 1] !== '') v.push('');
+  while (v.length > 1 && isBlank(v[v.length - 1]) && isBlank(v[v.length - 2])) v.pop();
+  if (!isBlank(v[v.length - 1])) v.push(blank);
   return v;
 }
 
-const blankSection = () => ({ title: '', values: [''] });
+// An ingredient row: its text, and optionally the recipe on the site it links to (e.g. the pizza dough).
+const BLANK_ING = { text: '', rid: null, open: false };
+const ingBlank = (x) => x.text === '';
+const withBlankIng = (values) => withTrailingBlank(values, BLANK_ING, ingBlank);
+
+const blankSection = () => ({ title: '', values: [BLANK_ING] });
 const blankSteps = () => ({ title: '', values: [''] });
 
 function fromRecipe(r) {
@@ -30,7 +35,10 @@ function fromRecipe(r) {
     serves: `${r.servesN} ${r.servesUnit}`,
     difficulty: r.difficulty,
     sections: r.sections.length
-      ? r.sections.map((s) => ({ title: s.title, values: withTrailingBlank(s.items.map(lineText)) }))
+      ? r.sections.map((s) => ({
+        title: s.title,
+        values: withBlankIng(s.items.map((it) => ({ text: lineText(it), rid: it.rid || null, open: false }))),
+      }))
       : [blankSection()],
     steps: r.steps.length ? r.steps.map((s) => ({ title: s.title, values: withTrailingBlank(s.items) })) : [blankSteps()],
     nutOn: !!r.nutrition,
@@ -75,6 +83,10 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
   const set = (patch) => setF((prev) => ({ ...prev, ...patch }));
   const sortedCats = [...(cats.data || [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const category = f.category || sortedCats[0]?.slug || '';
+  const everyRecipe = useData('recipes');
+  const linkable = [...(everyRecipe.data || [])]
+    .filter((r) => String(r.id) !== String(id))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
   useEffect(() => () => { if (fileUrl) URL.revokeObjectURL(fileUrl); }, [fileUrl]);
   useEffect(() => {
@@ -158,19 +170,19 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
     setStepSection(si, { values: withTrailingBlank(values) });
   }
 
-  function onIngredient(si, ii, value) {
+  function onIngredient(si, ii, patch) {
     const values = f.sections[si].values.slice();
-    values[ii] = value;
-    setSection(si, { values: withTrailingBlank(values) });
+    values[ii] = { ...values[ii], ...patch };
+    setSection(si, { values: withBlankIng(values) });
   }
 
   function onEnter(e, si, ii) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const values = f.sections[si].values.slice();
-    values.splice(ii + 1, 0, '');
+    values.splice(ii + 1, 0, BLANK_ING);
     focusNext.current = `ing${si}_${ii + 1}`;
-    setSection(si, { values: withTrailingBlank(values) });
+    setSection(si, { values: withBlankIng(values) });
   }
 
   async function submit(e) {
@@ -188,7 +200,10 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
       time: f.time,
       serves: f.serves,
       difficulty: f.difficulty,
-      sections: f.sections.map((s) => ({ title: s.title, items: s.values.filter((v) => v.trim()) })),
+      sections: f.sections.map((s) => ({
+        title: s.title,
+        items: s.values.filter((v) => v.text.trim()).map((v) => (v.rid ? { line: v.text, rid: v.rid } : v.text)),
+      })),
       steps: f.steps.map((s) => ({ title: s.title, items: s.values.filter((v) => v.trim()) })),
       nutrition: f.nutOn ? { serving: f.serving, values: f.nut } : null,
     };
@@ -311,9 +326,23 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
                   <div className="ing" key={ii}>
                     <span aria-hidden="true">•</span>
                     <label htmlFor={`ing${si}_${ii}`} className="sr-only">Ingrediente {ii + 1}</label>
-                    <input id={`ing${si}_${ii}`} className="input" value={v} maxLength={500}
+                    <input id={`ing${si}_${ii}`} className="input" value={v.text} maxLength={500}
                       placeholder={ii === 0 ? 'ex: 2 xícaras de farinha' : 'Próximo ingrediente'}
-                      onChange={(e) => onIngredient(si, ii, e.target.value)} onKeyDown={(e) => onEnter(e, si, ii)} />
+                      onChange={(e) => onIngredient(si, ii, { text: e.target.value })} onKeyDown={(e) => onEnter(e, si, ii)} />
+                    {v.text && (
+                      <button type="button" className={`link-btn ${v.rid ? 'on' : ''}`} title="Ligar a outra receita do site"
+                        aria-label={`Ligar o ingrediente ${ii + 1} a uma receita`} aria-pressed={!!v.rid}
+                        onClick={() => onIngredient(si, ii, { open: !v.open })}>
+                        <LinkIcon size={18} />
+                      </button>
+                    )}
+                    {v.text && (v.open || v.rid) && (
+                      <select className="input link-select" aria-label={`Receita ligada ao ingrediente ${ii + 1}`} value={v.rid || ''}
+                        onChange={(e) => onIngredient(si, ii, { rid: e.target.value ? Number(e.target.value) : null })}>
+                        <option value="">Sem link</option>
+                        {linkable.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                      </select>
+                    )}
                   </div>
                 ))}
               </div>

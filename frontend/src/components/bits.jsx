@@ -230,7 +230,7 @@ export function RecipeCard({ recipe, onlyFavs }) {
       <Link to={`/receitas/${recipe.id}`} className="card-link">
         <div className="card-media">
           <CardPhotos recipe={recipe} />
-          {admin && recipe.missing?.length > 0 && (
+          {recipe.missing?.length > 0 && (
             <span className="card-incomplete" role="img" title={`Faltam: ${recipe.missing.join(' e ')}`}
               aria-label={`Receita incompleta, faltam: ${recipe.missing.join(' e ')}`}>
               <AlertIcon />

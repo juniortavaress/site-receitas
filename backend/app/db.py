@@ -176,6 +176,7 @@ def init_db(config) -> None:
             conn.execute(POSTGRES_SCHEMA)
             for table, col, kind in NEW_COLUMNS:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {kind}")
+            conn.execute("UPDATE recipes SET image_date = created_at::date WHERE image_date IS NULL")
             db = Database(conn, postgres=True)
             _seed_categories(db)
         return
@@ -185,6 +186,8 @@ def init_db(config) -> None:
         for table, col, kind in NEW_COLUMNS:
             if col not in {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+        # the one date column is never empty: without a photo date it holds the day the recipe was created
+        conn.execute("UPDATE recipes SET image_date = date(created_at) WHERE image_date IS NULL")
         _seed_categories(Database(conn, postgres=False))
     conn.close()
 

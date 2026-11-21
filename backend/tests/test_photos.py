@@ -1,4 +1,5 @@
 """The whole picture and the chosen crop are stored, so the crop can be adjusted later."""
+import datetime
 import io
 import json
 import os
@@ -306,19 +307,20 @@ def test_crop_of_any_photo_can_be_changed_by_token(client, recipe, app):
 
 def test_each_photo_has_its_own_date_that_follows_it_when_reordered(client, anon, recipe):
     rid = recipe["id"]
-    assert client.get(f"/api/recipes/{rid}").get_json()["imgDate"] is None  # no photo, no date
+    today = datetime.date.today().isoformat()
+    assert client.get(f"/api/recipes/{rid}").get_json()["imgDate"] == today  # no photo yet: the day it was created
     cover = client.post(f"/api/recipes/{rid}/image", data={"image": (jpeg(scene()), "p.jpg"), "date": "2025-08-15"}).get_json()
     assert cover["date"] == "2025-08-15"
     a = client.post(f"/api/recipes/{rid}/photos", data={"image": (jpeg(scene()), "p.jpg"), "date": "2024-01-02"}).get_json()
-    b = add_photo(client, rid).get_json()  # no date given: stays empty, never "today"
-    assert (a["date"], b["date"]) == ("2024-01-02", None)
+    b = add_photo(client, rid).get_json()  # no date given: the day of the upload
+    assert (a["date"], b["date"]) == ("2024-01-02", today)
     d = client.get(f"/api/recipes/{rid}").get_json()
-    assert d["imgDate"] == "2025-08-15" and [p["date"] for p in d["photos"]] == ["2024-01-02", None]
+    assert d["imgDate"] == "2025-08-15" and [p["date"] for p in d["photos"]] == ["2024-01-02", today]
     assert client.get("/api/recipes").get_json()[0]["imgDate"] == "2025-08-15"
     r = client.put(f"/api/recipes/{rid}/photos/order", json={"order": [a["token"], d["imgToken"], b["token"]]})
     assert r.status_code == 200
     d = client.get(f"/api/recipes/{rid}").get_json()
-    assert d["imgDate"] == "2024-01-02" and [p["date"] for p in d["photos"]] == ["2025-08-15", None]
+    assert d["imgDate"] == "2024-01-02" and [p["date"] for p in d["photos"]] == ["2025-08-15", today]
 
 
 def test_a_photo_date_can_be_set_cleared_and_is_validated(client, anon, recipe):
@@ -331,7 +333,7 @@ def test_a_photo_date_can_be_set_cleared_and_is_validated(client, anon, recipe):
     d = client.get(f"/api/recipes/{rid}").get_json()
     assert d["imgDate"] == "2022-01-01" and d["photos"][0]["date"] == "2023-05-06"
     assert client.put(url, json={"token": a["token"], "date": None}).status_code == 200
-    assert client.get(f"/api/recipes/{rid}").get_json()["photos"][0]["date"] is None
+    assert client.get(f"/api/recipes/{rid}").get_json()["photos"][0]["date"] is None  # cleared on purpose
     for bad in ("2025-13-40", "ontem", 20250101):
         assert client.put(url, json={"token": a["token"], "date": bad}).status_code == 422
     assert client.post(f"/api/recipes/{rid}/photos", data={"image": (jpeg(scene()), "p.jpg"), "date": "x"}).status_code == 422
@@ -339,3 +341,16 @@ def test_a_photo_date_can_be_set_cleared_and_is_validated(client, anon, recipe):
     assert anon.put(url, json={"token": a["token"], "date": "2022-01-01"}).status_code == 401
     assert client.delete(f"/api/recipes/{rid}/image").status_code == 204
     assert client.get(f"/api/recipes/{rid}").get_json()["imgDate"] is None
+
+
+def test_list_is_ordered_by_cover_date_with_photoless_recipes_last(client, recipe):
+    old = client.post("/api/recipes", json={**RECIPE, "name": "Velha"}).get_json()["id"]
+    new = client.post("/api/recipes", json={**RECIPE, "name": "Nova"}).get_json()["id"]
+    bare = client.post("/api/recipes", json={**RECIPE, "name": "Sem foto"}).get_json()["id"]
+    for rid, day in ((old, "2024-01-01"), (new, "2025-06-01")):
+        client.post(f"/api/recipes/{rid}/image", data={"image": (jpeg(scene()), "p.jpg"), "date": day})
+    names = lambda: [r["name"] for r in client.get("/api/recipes").get_json()]
+    assert names() == ["Nova", "Velha", "Sem foto", "Bolo de cenoura"]  # photos by date, then the rest, newest first
+    add_photo(client, new)
+    more = {r["id"]: r["more"] for r in client.get("/api/recipes").get_json()}
+    assert len(more[new]) == 1 and more[new][0].endswith("-t.webp") and more[old] == [] and more[bare] == []

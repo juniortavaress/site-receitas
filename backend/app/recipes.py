@@ -30,6 +30,10 @@ def _date_out(value):
     return str(value)[:10] if value else None
 
 
+def _today() -> str:
+    return datetime.date.today().isoformat()
+
+
 def _date_in(raw):
     """Validate an optional 'YYYY-MM-DD' sent by the client. None/'' = no date."""
     if raw in (None, ""):
@@ -107,8 +111,13 @@ def list_recipes():
     if q:
         sql += " WHERE r.search LIKE ? ESCAPE '\\'"
         args.append("%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
-    rows = get_db().execute(sql + " ORDER BY r.id DESC", args).fetchall()
-    return json_etag([_summary(r) for r in rows])
+    # Photo date, newest first. Recipes without a photo come last, newest recipe first.
+    rows = get_db().execute(
+        sql + " ORDER BY (r.image IS NULL), (r.image_date IS NULL), r.image_date DESC, r.id DESC", args).fetchall()
+    more: dict = {}
+    for p in get_db().execute("SELECT recipe_id, image FROM recipe_photos ORDER BY id").fetchall():
+        more.setdefault(p["recipe_id"], []).append(images.url(p["image"], thumb=True))
+    return json_etag([{**_summary(r), "more": more.get(r["id"], [])} for r in rows])
 
 
 @bp.get("/api/recipes/<int:rid>")
@@ -141,7 +150,7 @@ def _write(rid, data):
         if rid is None:
             return db.insert(
                 "INSERT INTO recipes (name, category_id, time, serves_n, serves_unit, difficulty,"
-                " sections, steps, nutrition, search) VALUES (?,?,?,?,?,?,?,?,?,?)", values)
+                " sections, steps, nutrition, search, image_date) VALUES (?,?,?,?,?,?,?,?,?,?,?)", values + (_today(),))
         db.execute(
             "UPDATE recipes SET name=?, category_id=?, time=?, serves_n=?, serves_unit=?,"
             " difficulty=?, sections=?, steps=?, nutrition=?, search=? WHERE id=?", values + (rid,))
@@ -216,7 +225,7 @@ def upload_image(rid):
     if not file:
         return _error("image file is required")
     try:
-        date = _date_in(request.form.get("date"))
+        date = _date_in(request.form.get("date")) or _today()  # no date sent: the day of the upload
         token, crop = images.store(file.stream, images.parse_crop(request.form.get("crop")))
     except (images.ImageError, ValidationError) as e:
         return _error(str(e))
@@ -287,7 +296,7 @@ def add_photo(rid):
     if have >= MAX_EXTRA_PHOTOS:
         return _error(f"at most {MAX_EXTRA_PHOTOS} extra photos per recipe", 409)
     try:
-        date = _date_in(request.form.get("date"))
+        date = _date_in(request.form.get("date")) or _today()  # no date sent: the day of the upload
         token, crop = images.store(file.stream, images.parse_crop(request.form.get("crop")))
     except (images.ImageError, ValidationError) as e:
         return _error(str(e))

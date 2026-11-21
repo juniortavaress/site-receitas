@@ -806,8 +806,23 @@ describe('RecipeForm', () => {
 describe('photo dates', () => {
   it('shows the date of the photo in view, and nothing when it has none', () => {
     const { rerender } = render(<Polaroid src="/uploads/capa.webp" alt="Bolo" dates={['2025-08-15']} />);
-    expect(screen.getByText('Foto de 15/08/2025')).toBeInTheDocument();
+    expect(screen.getByText('15/08/2025')).toBeInTheDocument();
     rerender(<Polaroid src="/uploads/capa.webp" alt="Bolo" dates={[null]} />);
-    expect(screen.queryByText(/Foto de/)).toBeNull();
+    expect(screen.queryByText(/\d{2}\/\d{2}\/\d{4}/)).toBeNull();
+  });
+});
+
+describe('recipe cards with several photos', () => {
+  it('show dots (no arrows) and the dots do not open the recipe', async () => {
+    mockApi({
+      'GET recipes': [{ ...summary(), id: 1, name: 'Bolo', img: '/u/a-t.webp', more: ['/u/b-t.webp', '/u/c-t.webp'] }],
+      'GET categories': cats,
+    });
+    renderApp(<Home />);
+    const dot = await screen.findByRole('button', { name: /Ver a foto 2 de Bolo/ });
+    expect(screen.getAllByRole('button', { name: /Ver a foto \d de Bolo/ })).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: /anterior|Próxima/ })).toBeNull();
+    await userEvent.click(dot);
+    expect(screen.queryByText('página da receita')).toBeNull(); // still on the list
   });
 });

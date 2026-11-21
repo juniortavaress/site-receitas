@@ -118,10 +118,12 @@ export function Polaroid({ src, alt, to, tilt = -1.5, className = '', busy, more
   const when = fmtDate(dates[Math.min(at, more.length)]);
   const inner = (
     <>
+      <div className="polaroid-photo">
       {src && more.length ? <Gallery srcs={[src, ...more]} alt={alt} onAt={setAt} />
         : src ? <WaitPhoto src={src} alt={alt} className="polaroid-img" /> : <Photo alt={alt} className="polaroid-img" busy={busy} />}
+      {src && when && <span className="photo-date">{when}</span>}
+      </div>
       <p className="polaroid-cap">{alt}</p>
-      {when && <p className="polaroid-date">Foto de {when}</p>}
     </>
   );
   const style = { '--tilt': `${tilt}deg` };
@@ -185,13 +187,44 @@ export function FavButton({ recipe, className = '' }) {
   );
 }
 
+/** The cover and the other photos side by side (swipe), with dots to switch; no arrows. */
+function CardPhotos({ recipe }) {
+  const srcs = [recipe.img, ...(recipe.more || [])];
+  const track = useRef(null);
+  const [at, setAt] = useState(0);
+  if (!recipe.img || srcs.length < 2) return <Photo src={recipe.img} alt={recipe.name} className="card-img" loading="lazy" />;
+  const width = () => track.current?.clientWidth || 1;
+  const onScroll = () => setAt(Math.min(srcs.length - 1, Math.round(track.current.scrollLeft / width())));
+  const go = (e, i) => {
+    e.preventDefault(); // the card is a link; the dots must not open the recipe
+    e.stopPropagation();
+    track.current?.scrollTo?.({ left: i * width(), behavior: 'smooth' });
+  };
+  return (
+    <div className="card-photos">
+      <div className="card-track" ref={track} onScroll={onScroll}>
+        {srcs.map((s, i) => (
+          <img key={s} className="card-img" src={s} alt={i === 0 ? recipe.name : `${recipe.name}, foto ${i + 1}`}
+            loading="lazy" decoding="async" draggable={false} />
+        ))}
+      </div>
+      <div className="card-dots">
+        {srcs.map((s, i) => (
+          <button type="button" key={s} className={i === at ? 'on' : ''} aria-label={`Ver a foto ${i + 1} de ${recipe.name}`}
+            aria-current={i === at} onClick={(e) => go(e, i)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function RecipeCard({ recipe, onlyFavs }) {
   const { admin } = useAuth();
   const del = useDeleteRecipe();
   return (
     <div className="card">
       <Link to={`/receitas/${recipe.id}`} className="card-link">
-        <Photo src={recipe.img} alt={recipe.name} className="card-img" loading="lazy" />
+        <CardPhotos recipe={recipe} />
         <span className="card-text">
           <span className="cat-label">{recipe.catName.toLowerCase()}</span>
           <span className="card-title">{recipe.name}</span>

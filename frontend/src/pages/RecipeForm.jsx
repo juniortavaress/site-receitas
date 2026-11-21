@@ -63,6 +63,9 @@ export default function RecipeForm() {
   );
 }
 
+// No `accept` on the file input: with accept="image/*" phones open only the gallery, while without it they open
+// the full file picker (OneDrive, Drive, Downloads...). Files that are not pictures are filtered out here.
+const isPicture = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name);
 const MAX_PHOTOS = 11; // the cover and up to 10 more
 let keyCounter = 0;
 const newKey = () => `n${++keyCounter}`;
@@ -119,7 +122,7 @@ function Form({ id, initial, initialPhotos }) {
 
   /** One picture opens the crop dialog; several at once are added right away (the crop is chosen automatically). */
   async function addFiles(list) {
-    const picked = [...list].filter((x) => x.type.startsWith('image/'));
+    const picked = [...list].filter(isPicture);
     if (!picked.length) return;
     const room = MAX_PHOTOS - photosRef.current.length;
     if (room <= 0) { toast(`No máximo ${MAX_PHOTOS} fotos por receita.`); return; }
@@ -408,7 +411,7 @@ function Form({ id, initial, initialPhotos }) {
                 </ul>
               </>
             )}
-            <input id="foto" type="file" accept="image/*" multiple className="sr-only"
+            <input id="foto" type="file" multiple className="sr-only"
               onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           </div>
           <div className="field">

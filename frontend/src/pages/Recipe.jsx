@@ -83,7 +83,7 @@ function RecipeView({ r }) {
   const [adding, setAdding] = useState(false);
 
   // Counts (4 porções) move by 1, or 2 when there are many; measures (200 ml) move by a round step (100).
-  const step = r.servesN >= 100 ? 10 ** Math.floor(Math.log10(r.servesN)) : r.servesN >= 8 ? 2 : 1;
+  const step = r.servesN >= 100 ? 10 ** Math.floor(Math.log10(r.servesN / 2)) : r.servesN >= 8 ? 2 : 1;
   const minServes = r.servesN >= 100 ? step : 1;
   const k = serves / r.servesN;
   const every = useData('recipes'); // an ingredient can link to another recipe, unless that one was deleted

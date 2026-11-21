@@ -23,10 +23,10 @@ export function mockApi(routes, { admin = true } = {}) {
   return calls;
 }
 
-export function renderApp(ui, { path = '/', route = '*' } = {}) {
+export function renderApp(ui, { path = '/', route = '*', state } = {}) {
   resetCache();
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[state ? { pathname: path, state } : path]}>
       <Providers>
         <Routes>
           <Route path={route} element={ui} />

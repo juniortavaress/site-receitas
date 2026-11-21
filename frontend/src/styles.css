@@ -312,6 +312,7 @@ img { max-width: 100%; }
 .link-btn { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: #8A7A69; cursor: pointer; }
 .link-btn.on { color: var(--rust); border-color: var(--rust); }
 .link-select { flex: 0 1 190px; min-width: 0; }
+.back-link { display: block; margin: 0 0 10px; padding: 6px 0; border: 0; background: none; font-family: var(--hand); font-weight: 600; font-size: 22px; color: var(--gold); cursor: pointer; text-align: left; }
 .ing-link { color: var(--rust); text-decoration: underline; text-underline-offset: 3px; }
 .step-row { display: flex; gap: 14px; align-items: flex-start; padding: 6px 0; }
 .step-row textarea { resize: vertical; }

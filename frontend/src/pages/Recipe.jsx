@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import Layout from '../components/Layout';
 import { CartIcon, HeartIcon } from '../components/Icons';
@@ -39,6 +39,18 @@ function usePhotoReady(src) {
   return ready;
 }
 
+/** A mouse and a browser tab: open the linked recipe in a new tab. On the phone / installed app there are no tabs. */
+const hasTabs = () => typeof window.matchMedia === 'function'
+  && window.matchMedia('(hover: hover) and (pointer: fine)').matches
+  && !window.matchMedia('(display-mode: standalone)').matches;
+
+/** Link from an ingredient to another recipe. Without tabs it opens in place and the page offers a way back. */
+function RecipeRef({ rid, from, children }) {
+  const to = `/receitas/${rid}`;
+  if (hasTabs()) return <a href={to} target="_blank" rel="noopener noreferrer" className="ing-link" title="Abrir a receita em outra aba">{children}</a>;
+  return <Link to={to} state={{ from }} className="ing-link" title="Ver a receita">{children}</Link>;
+}
+
 export default function Recipe() {
   const { id } = useParams();
   const { data: r, error, loading } = useData(`recipes/${id}`);
@@ -60,6 +72,7 @@ function RecipeView({ r }) {
   const { admin } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
+  const from = useLocation().state?.from; // set when we got here from an ingredient link in another recipe
   const toggleFav = useToggleFavorite();
   const del = useDeleteRecipe();
   const [serves, setServes] = useState(r.servesN);
@@ -95,6 +108,7 @@ function RecipeView({ r }) {
   const hero = (
     <section className="wrap hero hero-recipe">
       <div className="hero-text">
+        {from && <button type="button" className="back-link" onClick={() => navigate(-1)}>← Voltar para {from.name}</button>}
         <p className="kicker">{r.catName.toLowerCase()}</p>
         <h1 className="title big">{r.name}</h1>
         <div className="stats">
@@ -141,7 +155,7 @@ function RecipeView({ r }) {
                     <input type="checkbox" checked={!!have[i.key]} onChange={() => toggleHave(i.key)} />
                     <span>
                       <Qty value={i.qty} />{' '}
-                      {i.rid ? <Link to={`/receitas/${i.rid}`} className="ing-link" title="Ver a receita">{i.name}</Link> : i.name}
+                      {i.rid ? <RecipeRef rid={i.rid} from={{ id: r.id, name: r.name }}>{i.name}</RecipeRef> : i.name}
                     </span>
                   </label>
                 ))}

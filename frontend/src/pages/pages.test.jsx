@@ -362,6 +362,19 @@ describe('Recipe', () => {
     expect(screen.queryByRole('link', { name: 'massa de pizza' })).toBeNull();
   });
 
+  it('offers a way back to the recipe you came from through an ingredient link', async () => {
+    mockApi(routes);
+    renderApp(<Recipe />, { path: '/receitas/1', route: '/receitas/:id', state: { from: { id: 23, name: 'Pizza Paulista' } } });
+    expect(await screen.findByRole('button', { name: '← Voltar para Pizza Paulista' })).toBeInTheDocument();
+  });
+
+  it('has no back button when opened directly', async () => {
+    mockApi(routes);
+    renderApp(<Recipe />, { path: '/receitas/1', route: '/receitas/:id' });
+    await screen.findByText('Ingredientes');
+    expect(screen.queryByRole('button', { name: /Voltar para/ })).toBeNull();
+  });
+
   it('handles a missing recipe', async () => {
     mockApi({});
     renderApp(<Recipe />, { path: '/receitas/9', route: '/receitas/:id' });

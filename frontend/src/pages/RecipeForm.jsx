@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import Layout, { Hero } from '../components/Layout';
@@ -8,7 +9,7 @@ import CroppedPreview from '../components/CroppedPreview';
 import PhotoCropper from '../components/PhotoCropper';
 import { useConfirm, useToast } from '../context';
 import { NUTRITION, lineText } from '../format';
-import { prepareUpload } from '../lib/crop';
+import { loadImage, prepareUpload } from '../lib/crop';
 import { forget, refresh, useData } from '../store';
 
 /** Keep exactly one empty line at the end so there is always a place to type the next ingredient. */
@@ -58,27 +59,41 @@ export default function RecipeForm() {
   if (id && recipe.loading) return <Layout><Loading screen /></Layout>;
   if (id && !recipe.data) return <Layout><Loading empty="Receita não encontrada." /></Layout>;
   return (
-    <Form key={id || 'new'} id={id} initial={id ? fromRecipe(recipe.data) : EMPTY} currentImg={recipe.data?.img}
-      currentOriginal={recipe.data?.imgOriginal} currentCrop={recipe.data?.crop} />
+    <Form key={id || 'new'} id={id} initial={id ? fromRecipe(recipe.data) : EMPTY} initialPhotos={id ? photosFrom(recipe.data) : []} />
   );
 }
 
-function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
+const MAX_PHOTOS = 11; // the cover and up to 10 more
+let keyCounter = 0;
+const newKey = () => `n${++keyCounter}`;
+
+/** The recipe's photos as one list: the cover first, then the others in their saved order. */
+function photosFrom(r) {
+  const out = [];
+  if (r.img) out.push({ key: 'cover', where: 'cover', token: r.imgToken, url: r.img, original: r.imgOriginal, crop: r.crop });
+  for (const p of r.photos || []) {
+    out.push({ key: `p${p.id}`, where: p.id, token: p.token, url: p.img, original: p.imgOriginal, crop: p.crop });
+  }
+  return out;
+}
+
+function Form({ id, initial, initialPhotos }) {
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirm();
   const cats = useData('categories');
   const [f, setF] = useState(initial);
-  // Photo: the WHOLE picture is uploaded and the chosen crop is stored next to it, so it can be adjusted later.
-  const [file, setFile] = useState(null); // a newly picked picture (shrunk only if huge), not yet uploaded
-  const [fileUrl, setFileUrl] = useState(null); // blob: URL to show it
-  const [crop, setCrop] = useState(currentCrop || null);
-  const [cropDirty, setCropDirty] = useState(false); // crop of the already-saved photo was changed
-  const [removed, setRemoved] = useState(false); // the saved photo was deleted from this screen
-  const [cropping, setCropping] = useState(null); // { source, initial, fresh } while the dialog is open
+  // Photos: ONE list, the first is the cover. Saved ones carry `where` (their place on the server); new ones
+  // carry `file` until they are uploaded on "Salvar". Each keeps the WHOLE picture and the chosen crop.
+  const [photos, setPhotos] = useState(initialPhotos);
+  const [coverAlive, setCoverAlive] = useState(initialPhotos.some((p) => p.where === 'cover'));
+  const [cropping, setCropping] = useState(null); // { source, initial, fresh, key } while the dialog is open
+  const [progress, setProgress] = useState(null); // { pct, index, count } while photos are being sent
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const focusNext = useRef(null);
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
 
   const set = (patch) => setF((prev) => ({ ...prev, ...patch }));
   const sortedCats = [...(cats.data || [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
@@ -88,7 +103,13 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
     .filter((r) => String(r.id) !== String(id))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
-  useEffect(() => () => { if (fileUrl) URL.revokeObjectURL(fileUrl); }, [fileUrl]);
+  useEffect(() => { // while photos are being sent the page stays put, so the progress box is always in view
+    if (!progress) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previous; };
+  }, [!!progress]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => photosRef.current.forEach((p) => p.objUrl && URL.revokeObjectURL(p.objUrl)), []);
   useEffect(() => {
     if (focusNext.current) {
       document.getElementById(focusNext.current)?.focus();
@@ -96,57 +117,143 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
     }
   });
 
-  function pickFile(picked) {
-    if (!picked || !picked.type.startsWith('image/')) return;
-    setCropping({ source: picked, initial: null, fresh: picked });
+  /** One picture opens the crop dialog; several at once are added right away (the crop is chosen automatically). */
+  async function addFiles(list) {
+    const picked = [...list].filter((x) => x.type.startsWith('image/'));
+    if (!picked.length) return;
+    const room = MAX_PHOTOS - photosRef.current.length;
+    if (room <= 0) { toast(`No máximo ${MAX_PHOTOS} fotos por receita.`); return; }
+    if (picked.length > room) toast(`Só cabem mais ${room} fotos, as outras foram ignoradas.`);
+    const files = picked.slice(0, room);
+    if (files.length === 1) { setCropping({ source: files[0], initial: null, fresh: files[0] }); return; }
+    const added = [];
+    for (const original of files) {
+      try {
+        const file = await prepareUpload(original, await loadImage(original));
+        added.push({ key: newKey(), file, objUrl: URL.createObjectURL(original), crop: null });
+      } catch {
+        toast(`Não foi possível preparar ${original.name}.`);
+      }
+    }
+    setPhotos((l) => [...l, ...added]);
   }
-
-  // The picture the crop is drawn on: a newly picked one, the stored original, or (older photos that
-  // have no original) the picture that is already saved.
-  const savedImg = removed ? null : currentImg;
-  const photoUrl = fileUrl || (removed ? null : currentOriginal) || savedImg;
-  const hasPhoto = !!photoUrl;
-  const showCrop = !!crop && (!!fileUrl || (!removed && !!currentOriginal) || cropDirty);
 
   async function cropChosen(chosen, img) {
     const dialog = cropping;
     setCropping(null);
-    setCrop(chosen);
     if (dialog.fresh) {
       try {
-        const upload = await prepareUpload(dialog.fresh, img);
-        setFile(upload);
-        setFileUrl(URL.createObjectURL(dialog.fresh));
+        const file = await prepareUpload(dialog.fresh, img);
+        setPhotos((l) => [...l, { key: newKey(), file, objUrl: URL.createObjectURL(dialog.fresh), crop: chosen }]);
       } catch {
         toast('Não foi possível preparar essa foto.');
-        setCrop(currentCrop || null);
       }
-    } else if (!file) {
-      setCropDirty(true); // the saved photo is kept; only its crop changes
+    } else {
+      setPhotos((l) => l.map((p) => (p.key === dialog.key ? { ...p, crop: chosen, cropDirty: !p.file } : p)));
     }
   }
 
-  async function deletePhoto() {
-    if (file) { // a new picture that was not saved yet: just drop it and go back to what is saved
-      setFile(null);
-      setFileUrl(null);
-      setCrop(removed ? null : currentCrop || null);
-      setCropDirty(false);
+  // Drag a photo over another to put it in that place (mouse and touch). The arrow keys do the same.
+  const [dragging, setDragging] = useState(null);
+  function startDrag(e, key) {
+    if (e.button > 0 || e.target.closest('button')) return;
+    setDragging(key);
+    const over = (ev) => {
+      const target = document.elementFromPoint?.(ev.clientX, ev.clientY)?.closest?.('[data-pkey]')?.dataset.pkey;
+      if (!target || target === key) return;
+      setPhotos((l) => {
+        const from = l.findIndex((x) => x.key === key);
+        const to = l.findIndex((x) => x.key === target);
+        if (from < 0 || to < 0) return l;
+        const next = l.slice();
+        next.splice(to, 0, next.splice(from, 1)[0]);
+        return next;
+      });
+    };
+    const end = () => {
+      setDragging(null);
+      window.removeEventListener('pointermove', over);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+    window.addEventListener('pointermove', over);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  }
+  function onTileKey(e, i) {
+    const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    if (!step || e.target !== e.currentTarget || i + step < 0 || i + step >= photos.length) return;
+    e.preventDefault();
+    move(i, step);
+  }
+
+  const move = (i, step) => setPhotos((l) => {
+    const next = l.slice();
+    [next[i], next[i + step]] = [next[i + step], next[i]];
+    return next;
+  });
+
+  async function removePhoto(p) {
+    if (p.file) { // not sent yet: just drop it
+      URL.revokeObjectURL(p.objUrl);
+      setPhotos((l) => l.filter((x) => x !== p));
       return;
     }
     const yes = await confirm({
-      title: 'Apagar a foto desta receita?', message: 'Você poderá enviar outra foto depois.', confirmLabel: 'Apagar',
+      title: 'Apagar esta foto?', message: 'Você poderá enviar outra depois.', confirmLabel: 'Apagar',
     });
     if (!yes) return;
     try {
-      await api.del(`recipes/${id}/image`);
-      setRemoved(true);
-      setCrop(null);
-      setCropDirty(false);
+      await api.del(p.where === 'cover' ? `recipes/${id}/image` : `recipes/${id}/photos/${p.where}`);
+      if (p.where === 'cover') setCoverAlive(false);
+      setPhotos((l) => l.filter((x) => x.key !== p.key));
       await refresh((k) => k.startsWith('recipes') || k === 'categories');
     } catch {
       toast('Não foi possível apagar a foto.');
     }
+  }
+
+  /** After the recipe is saved: new crops, then the new pictures (with a % bar), then the final order. */
+  async function savePhotos(rid) {
+    const list = photos.map((p) => ({ ...p }));
+    const sending = list.filter((p) => p.file);
+    const totalBytes = Math.max(1, sending.reduce((n, p) => n + p.file.size, 0));
+    let sentBytes = 0;
+    let problems = 0;
+    for (const p of list) {
+      if (!p.cropDirty || !p.crop) continue;
+      try {
+        p.token = (await api.put(`recipes/${rid}/photos/crop`, { token: p.token, crop: p.crop })).token;
+      } catch { problems += 1; }
+    }
+    if (sending.length) setProgress({ pct: 0, index: 1, count: sending.length });
+    const uploaded = [];
+    for (const [n, p] of sending.entries()) {
+      const form = new FormData();
+      form.append('image', p.file);
+      if (p.crop) form.append('crop', JSON.stringify(p.crop));
+      const show = (inFile) => setProgress({
+        pct: Math.min(99, Math.floor(((sentBytes + inFile) / totalBytes) * 100)), index: n + 1, count: sending.length,
+      });
+      try {
+        const res = await api.upload(`recipes/${rid}/photos`, form, (sent, all) => show(p.file.size * (sent / Math.max(all, 1))));
+        p.token = res.token;
+        uploaded.push(p);
+      } catch { problems += 1; p.failed = true; }
+      sentBytes += p.file.size;
+      show(0);
+    }
+    if (sending.length) setProgress({ pct: 100, index: sending.length, count: sending.length });
+    const kept = list.filter((p) => !p.failed);
+    // what the server holds now: the saved photos in their saved order, then the new ones in upload order
+    const onServer = [
+      ...initialPhotos.map((p) => kept.find((k) => k.key === p.key)).filter(Boolean), ...uploaded,
+    ].map((p) => p.token);
+    const wanted = kept.map((p) => p.token);
+    if (kept.length && (!coverAlive || onServer.some((t, i) => t !== wanted[i]))) {
+      try { await api.put(`recipes/${rid}/photos/order`, { order: wanted }); } catch { problems += 1; }
+    }
+    if (problems) toast(problems === 1 ? 'Receita salva, mas uma foto não pôde ser salva.' : `Receita salva, mas ${problems} fotos não puderam ser salvas.`);
   }
 
   const setSection = (si, patch) =>
@@ -209,14 +316,7 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
     };
     try {
       const saved = id ? await api.put(`recipes/${id}`, body) : await api.post('recipes', body);
-      if (file) {
-        const form = new FormData();
-        form.append('image', file);
-        if (crop) form.append('crop', JSON.stringify(crop));
-        try { await api.post(`recipes/${saved.id}/image`, form); } catch { toast('Receita salva, mas a foto não pôde ser enviada.'); }
-      } else if (cropDirty && crop) {
-        try { await api.put(`recipes/${saved.id}/image/crop`, crop); } catch { toast('Receita salva, mas o recorte da foto não pôde ser salvo.'); }
-      }
+      await savePhotos(saved.id);
       await refresh((k) => k === 'recipes' || k === 'categories' || k.startsWith('recipes'));
       navigate(`/receitas/${saved.id}`);
     } catch (err) {
@@ -250,39 +350,66 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
 
   return (
     <Layout hero={hero}>
+      {progress && createPortal(
+        <div className="modal-backdrop upload-backdrop">
+          <div className="upload-box" role="status">
+            <p className="upload-title">Enviando {progress.count === 1 ? 'a foto' : `foto ${progress.index} de ${progress.count}`}…</p>
+            <div className="upload-bar" role="progressbar" aria-label="Envio das fotos" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.pct}>
+              <i style={{ width: `${progress.pct}%` }} />
+            </div>
+            <p className="upload-pct">{progress.pct}%</p>
+          </div>
+        </div>
+      ,
+        document.body,
+      )}
       {cropping && <PhotoCropper source={cropping.source} initial={cropping.initial} onCancel={() => setCropping(null)} onConfirm={cropChosen} />}
       <form className="wrap page form" onSubmit={submit} noValidate>
         <div className="form-side">
           <div className="drop-area"
             onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => { e.preventDefault(); pickFile(e.dataTransfer.files[0]); }}>
-            {hasPhoto ? (
-              <div className="drop has">
-                {showCrop ? <CroppedPreview src={photoUrl} crop={crop} alt="Pré-visualização da foto" />
-                  : <img src={photoUrl} alt="Foto atual" />}
-                <div className="drop-actions">
-                  <label htmlFor="foto" className="icon-btn" title="Trocar foto" aria-label="Trocar foto"><UploadIcon /></label>
-                  <button type="button" className="icon-btn" title="Ajustar recorte" aria-label="Ajustar recorte da foto"
-                    onClick={() => setCropping({ source: photoUrl, initial: crop, fresh: null })}>
-                    <PencilIcon />
-                  </button>
-                  {(id || file) && (
-                    <button type="button" className="icon-btn" aria-label={file ? 'Descartar a foto nova' : 'Apagar foto'}
-                      title={file ? 'Descartar a foto nova' : 'Apagar foto'} onClick={deletePhoto}>
-                      <TrashIcon />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : (
+            onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}>
+            {photos.length === 0 ? (
               <label htmlFor="foto" className="drop">
                 <CameraIcon />
                 <span className="drop-title">Adicionar foto</span>
-                <span>Clique ou arraste a imagem aqui</span>
+                <span>Clique ou arraste as imagens aqui. A primeira será a capa.</span>
               </label>
+            ) : (
+              <>
+                <ul className="photo-grid">
+                  {photos.map((p, i) => {
+                    const label = p.file ? 'foto nova' : 'foto';
+                    const src = p.file || p.cropDirty ? (p.file ? p.objUrl : p.original || p.url) : p.url;
+                    return (
+                      <li key={p.key} data-pkey={p.key} className={`ptile ${i === 0 ? 'cover' : ''} ${dragging === p.key ? 'dragging' : ''}`}
+                        tabIndex={0} aria-label={`Foto ${i + 1}${i === 0 ? ' (capa)' : ''}. Arraste, ou use as setas, para mudar a ordem.`}
+                        onPointerDown={(e) => startDrag(e, p.key)} onKeyDown={(e) => onTileKey(e, i)}>
+                        {p.crop && (p.file || p.cropDirty)
+                          ? <CroppedPreview src={src} crop={p.crop} alt={`Foto ${i + 1}`} />
+                          : <img src={src} alt={`Foto ${i + 1}`} />}
+                        {i === 0 && <span className="ptile-badge">Capa</span>}
+                        <div className="ptile-actions">
+                          <button type="button" className="icon-btn" aria-label={`Ajustar recorte da ${label} ${i + 1}`} title="Ajustar recorte"
+                            onClick={() => setCropping({ source: p.file ? p.objUrl : p.original || p.url, initial: p.crop, fresh: null, key: p.key })}>
+                            <PencilIcon />
+                          </button>
+                          <button type="button" className="icon-btn" aria-label={p.file ? `Descartar a ${label} ${i + 1}` : `Apagar a ${label} ${i + 1}`}
+                            title={p.file ? 'Descartar foto nova' : 'Apagar foto'} onClick={() => removePhoto(p)}>
+                            <TrashIcon />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                  {photos.length < MAX_PHOTOS && (
+                    <li className="ptile ptile-add"><label htmlFor="foto"><UploadIcon /><span>+ Adicionar fotos</span></label></li>
+                  )}
+                </ul>
+              </>
             )}
-            <input id="foto" type="file" accept="image/*" className="sr-only"
-              onChange={(e) => { pickFile(e.target.files[0]); e.target.value = ''; }} />
+            <input id="foto" type="file" accept="image/*" multiple className="sr-only"
+              onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           </div>
           <div className="field">
             <label htmlFor="categoria">Categoria</label>

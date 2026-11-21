@@ -20,6 +20,20 @@ export function mockApi(routes, { admin = true } = {}) {
     if (data instanceof Response) return data;
     return data === null ? new Response(null, { status: 204 }) : new Response(JSON.stringify(data), { status: 200 });
   });
+  // Uploads go through XMLHttpRequest (for the progress bar); route them to the same fake backend.
+  globalThis.XMLHttpRequest = class FakeXHR {
+    upload = {};
+    open(method, url) { this.method = method; this.url = url; }
+    async send(body) {
+      try {
+        const res = await globalThis.fetch(this.url, { method: this.method, body });
+        this.status = res.status;
+        this.responseText = await res.text();
+        this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 1 });
+        this.onload?.();
+      } catch { this.onerror?.(); }
+    }
+  };
   return calls;
 }
 

@@ -53,6 +53,14 @@ CREATE TABLE IF NOT EXISTS shopping (
   bought    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_shopping_recipe ON shopping(recipe_id);
+CREATE TABLE IF NOT EXISTS recipe_photos (
+  id         INTEGER PRIMARY KEY,
+  recipe_id  INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  image      TEXT NOT NULL,
+  image_orig TEXT NOT NULL,
+  image_crop TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_recipe_photos_recipe ON recipe_photos(recipe_id);
 """
 
 POSTGRES_SCHEMA = SQLITE_SCHEMA.replace("INTEGER PRIMARY KEY", "SERIAL PRIMARY KEY").replace(

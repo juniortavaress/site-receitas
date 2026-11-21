@@ -43,10 +43,72 @@ function WaitPhoto({ src, alt, className }) {
   );
 }
 
-export function Polaroid({ src, alt, to, tilt = -1.5, className = '', busy }) {
+/**
+ * The cover plus the other photos in an endless row: a copy of the last photo sits before the first and a
+ * copy of the first after the last, so there is a photo on both sides from the start. When a swipe lands on
+ * a copy, the row jumps (unseen) to the real photo.
+ */
+function Gallery({ srcs, alt }) {
+  const n = srcs.length;
+  const slides = [srcs[n - 1], ...srcs, srcs[0]];
+  const track = useRef(null);
+  const idle = useRef(null);
+  const [at, setAt] = useState(0); // real photo in view, 0..n-1
+  const width = () => track.current?.clientWidth || 1;
+  const jump = (slide) => { if (track.current) track.current.scrollTo?.({ left: slide * width(), behavior: 'instant' }); };
+  useLayoutEffect(() => {
+    jump(1); // start on the cover, with a photo on each side
+    const onResize = () => jump(Math.round(track.current.scrollLeft / width()) || 1);
+    window.addEventListener('resize', onResize);
+    return () => { window.removeEventListener('resize', onResize); clearTimeout(idle.current); };
+  }, []);
+  const go = (slide) => track.current?.scrollTo?.({ left: slide * width(), behavior: 'smooth' });
+  const onScroll = () => {
+    const el = track.current;
+    const slide = Math.round(el.scrollLeft / width());
+    setAt(((slide - 1) % n + n) % n);
+    // Reaching either copy: move by exactly one lap to the identical real photo. The picture on screen does
+    // not change, so this is invisible even in the middle of a swipe.
+    const lap = n * width();
+    if (el.scrollLeft < 1) el.scrollTo?.({ left: el.scrollLeft + lap, behavior: 'instant' });
+    else if (el.scrollLeft > lap + width() - 1) el.scrollTo?.({ left: el.scrollLeft - lap, behavior: 'instant' });
+    clearTimeout(idle.current);
+    idle.current = setTimeout(() => { // scrolling has stopped: leave a copy for the real photo
+      const now = Math.round(track.current.scrollLeft / width());
+      if (now === 0) jump(n);
+      else if (now === n + 1) jump(1);
+    }, 120);
+  };
+  return (
+    <div className="gallery" role="group" aria-roledescription="carrossel" aria-label={`Fotos de ${alt}`}>
+      <div className="gallery-track" ref={track} onScroll={onScroll}>
+        {slides.map((src, i) => {
+          const real = i >= 1 && i <= n;
+          return (
+            <div className="gallery-slide" key={i} aria-hidden={real ? undefined : true}
+              aria-label={real ? `Foto ${i} de ${n}` : undefined}>
+              <img className="polaroid-img" src={src} alt={real ? (i === 1 ? alt : `${alt}, foto ${i}`) : ''} decoding="async" draggable={false} />
+            </div>
+          );
+        })}
+      </div>
+      <button type="button" className="gallery-arrow prev" aria-label="Foto anterior" onClick={() => go(at)}>‹</button>
+      <button type="button" className="gallery-arrow next" aria-label="Próxima foto" onClick={() => go(at + 2)}>›</button>
+      <div className="gallery-dots">
+        {srcs.map((src, i) => (
+          <button type="button" key={src} className={i === at ? 'on' : ''} aria-label={`Ir para a foto ${i + 1}`}
+            aria-current={i === at} onClick={() => go(i + 1)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function Polaroid({ src, alt, to, tilt = -1.5, className = '', busy, more = [] }) {
   const inner = (
     <>
-      {src ? <WaitPhoto src={src} alt={alt} className="polaroid-img" /> : <Photo alt={alt} className="polaroid-img" busy={busy} />}
+      {src && more.length ? <Gallery srcs={[src, ...more]} alt={alt} />
+        : src ? <WaitPhoto src={src} alt={alt} className="polaroid-img" /> : <Photo alt={alt} className="polaroid-img" busy={busy} />}
       <p className="polaroid-cap">{alt}</p>
     </>
   );

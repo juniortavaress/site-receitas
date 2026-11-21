@@ -201,3 +201,104 @@ def test_crop_helpers_are_consistent():
     assert box[2] - box[0] == 1000 and abs((box[2] - box[0]) / (box[3] - box[1]) - 4 / 3) < 0.01
     assert images.normalize(box, img.size) == {"x": 0.25, "y": 0.1, "w": 0.5}
     assert images.parse_crop(None) is None and images.parse_crop("") is None
+
+
+def add_photo(client, rid, img=None, crop=None):
+    data = {"image": (jpeg(img or scene()), "p.jpg")}
+    if crop is not None:
+        data["crop"] = json.dumps(crop)
+    return client.post(f"/api/recipes/{rid}/photos", data=data)
+
+
+def test_extra_photos_come_after_the_cover_in_order(client, recipe, app):
+    rid = recipe["id"]
+    assert client.get(f"/api/recipes/{rid}").get_json()["photos"] == []
+    cover = upload(client, rid).get_json()
+    a = add_photo(client, rid)
+    b = add_photo(client, rid, crop={"x": 0.6, "y": 0, "w": 0.4})
+    assert a.status_code == b.status_code == 201
+    detail = client.get(f"/api/recipes/{rid}").get_json()
+    assert detail["img"] == cover["img"]  # the cover is untouched
+    assert [p["id"] for p in detail["photos"]] == [a.get_json()["id"], b.get_json()["id"]]
+    assert saturated(opened(app, detail["photos"][1]["img"])) > 1000  # the chosen crop was used
+    assert len(files(app)) == 9
+
+
+def test_extra_photos_can_be_removed_one_by_one_and_with_the_recipe(client, anon, recipe, app):
+    rid = recipe["id"]
+    a = add_photo(client, rid).get_json()
+    add_photo(client, rid)
+    assert anon.delete(f"/api/recipes/{rid}/photos/{a['id']}").status_code == 401
+    assert client.delete(f"/api/recipes/{rid}/photos/{a['id']}").status_code == 204
+    assert client.delete(f"/api/recipes/{rid}/photos/{a['id']}").status_code == 404
+    assert len(files(app)) == 3 and len(client.get(f"/api/recipes/{rid}").get_json()["photos"]) == 1
+    client.delete(f"/api/recipes/{rid}")
+    assert files(app) == []
+
+
+def test_extra_photos_validate_input_and_limit(client, anon, recipe, app):
+    rid = recipe["id"]
+    assert anon.post(f"/api/recipes/{rid}/photos", data={"image": (jpeg(scene()), "p.jpg")}).status_code == 401
+    assert client.post("/api/recipes/999/photos", data={"image": (jpeg(scene()), "p.jpg")}).status_code == 404
+    assert client.post(f"/api/recipes/{rid}/photos", data={}).status_code == 422
+    assert client.post(f"/api/recipes/{rid}/photos", data={"image": (io.BytesIO(b"nope"), "p.jpg")}).status_code == 422
+    for _ in range(10):
+        assert add_photo(client, rid, Image.new("RGB", (80, 60), (200, 30, 30))).status_code == 201
+    assert add_photo(client, rid).status_code == 409
+
+
+def test_photos_can_be_reordered_and_the_first_becomes_the_cover(client, recipe, app):
+    rid = recipe["id"]
+    upload(client, rid)
+    a = add_photo(client, rid).get_json()
+    b = add_photo(client, rid).get_json()
+
+    def tokens():
+        d = client.get(f"/api/recipes/{rid}").get_json()
+        return [d["imgToken"]] + [p["token"] for p in d["photos"]]
+
+    first = tokens()
+    assert first[1:] == [a["token"], b["token"]]
+    r = client.put(f"/api/recipes/{rid}/photos/order", json={"order": [b["token"], first[0], a["token"]]})
+    assert r.status_code == 200
+    assert tokens() == [b["token"], first[0], a["token"]]
+    detail = client.get(f"/api/recipes/{rid}").get_json()
+    assert detail["img"].endswith(b["token"] + ".webp") and detail["imgOriginal"]
+    assert len(files(app)) == 9  # nothing lost or duplicated
+
+
+def test_order_must_list_every_photo_once_and_needs_login(client, anon, recipe):
+    rid = recipe["id"]
+    upload(client, rid)
+    a = add_photo(client, rid).get_json()
+    for bad in ({"order": [a["token"]]}, {"order": [a["token"], a["token"]]}, {"order": "x"}, {}):
+        assert client.put(f"/api/recipes/{rid}/photos/order", json=bad).status_code == 422
+    assert anon.put(f"/api/recipes/{rid}/photos/order", json={"order": []}).status_code == 401
+    assert client.put("/api/recipes/999/photos/order", json={"order": []}).status_code == 404
+
+
+def test_order_without_a_cover_promotes_the_first_extra(client, recipe):
+    rid = recipe["id"]
+    a = add_photo(client, rid).get_json()
+    b = add_photo(client, rid).get_json()
+    assert client.put(f"/api/recipes/{rid}/photos/order", json={"order": [b["token"], a["token"]]}).status_code == 200
+    detail = client.get(f"/api/recipes/{rid}").get_json()
+    assert detail["imgToken"] == b["token"] and [p["token"] for p in detail["photos"]] == [a["token"]]
+
+
+def test_crop_of_any_photo_can_be_changed_by_token(client, recipe, app):
+    rid = recipe["id"]
+    upload(client, rid)
+    a = add_photo(client, rid, crop={"x": 0, "y": 0, "w": 0.4}).get_json()
+    assert saturated(opened(app, a["img"])) == 0
+    r = client.put(f"/api/recipes/{rid}/photos/crop", json={"token": a["token"], "crop": {"x": 0.6, "y": 0, "w": 0.4}})
+    assert r.status_code == 200
+    new = r.get_json()
+    assert new["token"] != a["token"] and saturated(opened(app, new["img"])) > 1000
+    detail = client.get(f"/api/recipes/{rid}").get_json()
+    assert detail["photos"][0]["token"] == new["token"]
+    r = client.put(f"/api/recipes/{rid}/photos/crop", json={"token": detail["imgToken"], "crop": {"x": 0, "y": 0, "w": 0.5}})
+    assert r.status_code == 200 and client.get(f"/api/recipes/{rid}").get_json()["imgToken"] == r.get_json()["token"]
+    assert client.put(f"/api/recipes/{rid}/photos/crop", json={"token": "nope", "crop": {"x": 0, "y": 0, "w": 0.5}}).status_code == 404
+    assert client.put(f"/api/recipes/{rid}/photos/crop", json={"token": new["token"], "crop": {"x": 0, "y": 0, "w": 9}}).status_code == 422
+    assert len(files(app)) == 6

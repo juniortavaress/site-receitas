@@ -37,10 +37,22 @@ def _summary(row) -> dict:
     }
 
 
+MAX_EXTRA_PHOTOS = 10
+
+
+def _extra_photos(rid: int) -> list:
+    rows = get_db().execute(
+        "SELECT id, image, image_orig, image_crop FROM recipe_photos WHERE recipe_id = ? ORDER BY id", (rid,)).fetchall()
+    return [{"id": r["id"], "token": r["image"], "img": images.url(r["image"]), "thumb": images.url(r["image"], thumb=True),
+             "imgOriginal": images.original_url(r["image_orig"]),
+             "crop": json.loads(r["image_crop"]) if r["image_crop"] else None} for r in rows]
+
+
 def _detail(row) -> dict:
     out = _summary(row)
     out.update(
         img=images.url(row["image"]),
+        imgToken=row["image"],
         imgOriginal=images.original_url(row["image_orig"]),
         crop=json.loads(row["image_crop"]) if row["image_crop"] else None,
         servesN=row["serves_n"],
@@ -49,6 +61,7 @@ def _detail(row) -> dict:
         sections=json.loads(row["sections"]),
         steps=step_sections(json.loads(row["steps"])),  # older rows hold a flat list
         nutrition=json.loads(row["nutrition"]) if row["nutrition"] else None,
+        photos=_extra_photos(row["id"]),  # more pictures after the cover, in the order they were added
     )
     return out
 
@@ -145,9 +158,12 @@ def delete_recipe(rid):
     if not row:
         return _error("not found", 404)
     db = get_db()
+    extras = db.execute("SELECT image, image_orig FROM recipe_photos WHERE recipe_id = ?", (rid,)).fetchall()
     with db:
-        db.execute("DELETE FROM recipes WHERE id = ?", (rid,))
+        db.execute("DELETE FROM recipes WHERE id = ?", (rid,))  # the extra photo rows go with it (ON DELETE CASCADE)
     images.remove(row["image"], row["image_orig"])
+    for e in extras:
+        images.remove(e["image"], e["image_orig"])
     return "", 204
 
 
@@ -235,3 +251,124 @@ def delete_image(rid):
         db.execute("UPDATE recipes SET image = NULL, image_orig = NULL, image_crop = NULL WHERE id = ?", (rid,))
     images.remove(row["image"], row["image_orig"])
     return "", 204
+
+
+@bp.post("/api/recipes/<int:rid>/photos")
+@admin_required
+def add_photo(rid):
+    """Add one more picture after the cover (multipart field `image`, optional `crop`)."""
+    if not _fetch(rid):
+        return _error("not found", 404)
+    file = request.files.get("image")
+    if not file:
+        return _error("image file is required")
+    db = get_db()
+    have = db.execute("SELECT COUNT(*) AS n FROM recipe_photos WHERE recipe_id = ?", (rid,)).fetchone()["n"]
+    if have >= MAX_EXTRA_PHOTOS:
+        return _error(f"at most {MAX_EXTRA_PHOTOS} extra photos per recipe", 409)
+    try:
+        token, crop = images.store(file.stream, images.parse_crop(request.form.get("crop")))
+    except images.ImageError as e:
+        return _error(str(e))
+    except StorageError:
+        return _error("photo storage is unavailable, try again", 502)
+    with db:
+        pid = db.insert("INSERT INTO recipe_photos (recipe_id, image, image_orig, image_crop) VALUES (?,?,?,?)",
+                        (rid, token, token, json.dumps(crop)))
+    return jsonify(id=pid, token=token, img=images.url(token), thumb=images.url(token, thumb=True),
+                   imgOriginal=images.original_url(token), crop=crop), 201
+
+
+@bp.delete("/api/recipes/<int:rid>/photos/<int:pid>")
+@admin_required
+def delete_photo(rid, pid):
+    db = get_db()
+    row = db.execute("SELECT image, image_orig FROM recipe_photos WHERE id = ? AND recipe_id = ?", (pid, rid)).fetchone()
+    if not row:
+        return _error("not found", 404)
+    with db:
+        db.execute("DELETE FROM recipe_photos WHERE id = ?", (pid,))
+    images.remove(row["image"], row["image_orig"])
+    return "", 204
+
+
+def _all_photos(row) -> list:
+    """The cover (if any) followed by the extras, each as {token, orig, crop, row_id}."""
+    out = []
+    if row["image"]:
+        out.append({"token": row["image"], "orig": row["image_orig"], "crop": row["image_crop"], "row_id": None})
+    for r in get_db().execute(
+            "SELECT id, image, image_orig, image_crop FROM recipe_photos WHERE recipe_id = ? ORDER BY id", (row["id"],)).fetchall():
+        out.append({"token": r["image"], "orig": r["image_orig"], "crop": r["image_crop"], "row_id": r["id"]})
+    return out
+
+
+@bp.put("/api/recipes/<int:rid>/photos/crop")
+@admin_required
+def crop_photo(rid):
+    """Change the crop of any one photo (cover or extra), found by its token. The photo gets a new token."""
+    row = _fetch(rid)
+    if not row:
+        return _error("not found", 404)
+    body = request.get_json(silent=True) or {}
+    found = next((p for p in _all_photos(row) if p["token"] == body.get("token")), None)
+    if not found:
+        return _error("not found", 404)
+    try:
+        crop = images.parse_crop(body.get("crop"))
+        if crop is None:
+            return _error("crop is required")
+        orig = found["orig"]
+        if not orig:  # an older photo: its current picture becomes the stored original
+            images.adopt_as_original(found["token"])
+            orig = found["token"]
+        token, crop = images.recrop(orig, crop)
+    except images.ImageError as e:
+        return _error(str(e))
+    except StorageError:
+        return _error("photo storage is unavailable, try again", 502)
+    db = get_db()
+    with db:
+        if found["row_id"] is None:
+            db.execute("UPDATE recipes SET image = ?, image_orig = ?, image_crop = ? WHERE id = ?",
+                       (token, orig, json.dumps(crop), rid))
+        else:
+            db.execute("UPDATE recipe_photos SET image = ?, image_orig = ?, image_crop = ? WHERE id = ?",
+                       (token, orig, json.dumps(crop), found["row_id"]))
+    images.remove_display(found["token"])
+    return jsonify(token=token, **_photo_payload(token, orig, crop))
+
+
+@bp.put("/api/recipes/<int:rid>/photos/order")
+@admin_required
+def order_photos(rid):
+    """Set the order of ALL the photos by token. The first one becomes the cover."""
+    row = _fetch(rid)
+    if not row:
+        return _error("not found", 404)
+    order = (request.get_json(silent=True) or {}).get("order")
+    current = _all_photos(row)
+    if not isinstance(order, list) or sorted(map(str, order)) != sorted(p["token"] for p in current):
+        return _error("order must list every photo of the recipe exactly once")
+    by_token = {p["token"]: p for p in current}
+    wanted = [by_token[t] for t in order]
+    try:
+        for p in wanted:  # extras need a stored original; an older cover without one adopts its picture
+            if not p["orig"]:
+                images.adopt_as_original(p["token"])
+                p["orig"] = p["token"]
+    except StorageError:
+        return _error("photo storage is unavailable, try again", 502)
+    db = get_db()
+    spare = [p["row_id"] for p in current if p["row_id"] is not None]
+    with db:
+        cover = wanted[0] if wanted else None
+        db.execute("UPDATE recipes SET image = ?, image_orig = ?, image_crop = ? WHERE id = ?",
+                   (cover and cover["token"], cover and cover["orig"], cover and cover["crop"], rid))
+        rest = wanted[1:]
+        for row_id, p in zip(spare, rest):
+            db.execute("UPDATE recipe_photos SET image = ?, image_orig = ?, image_crop = ? WHERE id = ?",
+                       (p["token"], p["orig"], p["crop"], row_id))
+        for row_id in spare[len(rest):]:
+            db.execute("DELETE FROM recipe_photos WHERE id = ?", (row_id,))
+    return jsonify(photos=_extra_photos(rid), imgToken=cover and cover["token"])

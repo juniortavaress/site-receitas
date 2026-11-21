@@ -28,7 +28,7 @@ PG_URL = os.environ.get("TEST_DATABASE_URL")
 def _reset_postgres():
     import psycopg
     with psycopg.connect(PG_URL, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS shopping, recipes, categories CASCADE")
+        conn.execute("DROP TABLE IF EXISTS shopping, recipe_photos, recipes, categories CASCADE")
 
 
 @pytest.fixture

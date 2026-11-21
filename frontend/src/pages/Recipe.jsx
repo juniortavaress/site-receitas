@@ -111,7 +111,6 @@ function RecipeView({ r }) {
   const hero = (
     <section className="wrap hero hero-recipe">
       <div className="hero-text">
-        {from && <button type="button" className="back-link" onClick={() => navigate(-1)}>← Voltar para {from.name}</button>}
         <p className="kicker">{r.catName.toLowerCase()}</p>
         <h1 className="title big">{r.name}</h1>
         <div className="stats">
@@ -129,6 +128,7 @@ function RecipeView({ r }) {
             <button type="button" className="pill danger-dark" onClick={() => del(r, () => navigate('/'))}>Excluir</button>
           </div>
         )}
+        {from && <button type="button" className="back-link" onClick={() => navigate(-1)}>← Voltar para {from.name}</button>}
       </div>
       <div className="hero-photo">
         <Polaroid src={r.img} alt={r.name} tilt={1.5} />

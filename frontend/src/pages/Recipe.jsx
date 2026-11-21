@@ -82,7 +82,9 @@ function RecipeView({ r }) {
   const [have, toggleHave] = useHave(r.id);
   const [adding, setAdding] = useState(false);
 
-  const step = r.servesN >= 8 ? 2 : 1;
+  // Counts (4 porções) move by 1, or 2 when there are many; measures (200 ml) move by a round step (100).
+  const step = r.servesN >= 100 ? 10 ** Math.floor(Math.log10(r.servesN)) : r.servesN >= 8 ? 2 : 1;
+  const minServes = r.servesN >= 100 ? step : 1;
   const k = serves / r.servesN;
   const every = useData('recipes'); // an ingredient can link to another recipe, unless that one was deleted
   const exists = new Set((every.data || []).map((x) => x.id));
@@ -144,7 +146,7 @@ function RecipeView({ r }) {
             <div className="panel-head">
               <h2 className="h2 sm">Ingredientes</h2>
               <div className="stepper">
-                <button type="button" aria-label={`Menos ${r.servesUnit}`} onClick={() => setServes((s) => Math.max(1, s - step))}>−</button>
+                <button type="button" aria-label={`Menos ${r.servesUnit}`} onClick={() => setServes((s) => Math.max(minServes, s - step))}>−</button>
                 <span>{serves} {r.servesUnit}</span>
                 <button type="button" aria-label={`Mais ${r.servesUnit}`} onClick={() => setServes((s) => Math.min(Math.max(40, r.servesN * 4), s + step))}>+</button>
               </div>

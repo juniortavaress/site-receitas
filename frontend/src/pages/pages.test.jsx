@@ -321,6 +321,20 @@ describe('Recipe', () => {
     expect(screen.getByLabelText('240')).toBeInTheDocument();
   });
 
+  it('steps a measure like 200 ml by 100, never below 100', async () => {
+    mockApi({ 'GET recipes/1': detail({ serves: '200 ml', servesN: 200, servesUnit: 'ml' }) });
+    renderApp(<Recipe />, { path: '/receitas/1', route: '/receitas/:id' });
+    expect(await screen.findByText('200 ml')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Mais ml' }));
+    expect(screen.getByText('300 ml')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Mais ml' }));
+    expect(screen.getByText('400 ml')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Menos ml' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Menos ml' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Menos ml' }));
+    expect(screen.getByText('100 ml')).toBeInTheDocument();
+  });
+
   it('sends only missing, scaled items to the shopping list', async () => {
     const calls = mockApi({ ...routes, 'PUT shopping/recipes/1': { count: 2 } });
     renderApp(<Recipe />, { path: '/receitas/1', route: '/receitas/:id' });

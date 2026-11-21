@@ -414,7 +414,8 @@ describe('RecipeForm', () => {
     await userEvent.type(screen.getByLabelText('Ingrediente 1'), '2 ovos{Enter}');
     expect(screen.getByLabelText('Ingrediente 2')).toHaveFocus();
     await userEvent.type(screen.getByLabelText('Ingrediente 2'), '1 xícara de leite');
-    await userEvent.type(screen.getByLabelText('Passo 1'), 'Misture tudo.');
+    await userEvent.type(screen.getByLabelText('Passo 1'), 'Misture tudo.{Enter}');
+    expect(screen.getByLabelText('Passo 2')).toHaveFocus();
     await userEvent.click(screen.getByLabelText(/Tabela nutricional/));
     await userEvent.type(screen.getByLabelText('Calorias'), '260');
     await userEvent.click(screen.getByRole('button', { name: 'Salvar receita' }));

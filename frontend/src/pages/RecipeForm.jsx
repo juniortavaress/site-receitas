@@ -20,7 +20,7 @@ export function withTrailingBlank(values) {
 }
 
 const blankSection = () => ({ title: '', values: [''] });
-const blankSteps = () => ({ title: '', values: ['', ''] });
+const blankSteps = () => ({ title: '', values: [''] });
 
 function fromRecipe(r) {
   return {
@@ -32,7 +32,7 @@ function fromRecipe(r) {
     sections: r.sections.length
       ? r.sections.map((s) => ({ title: s.title, values: withTrailingBlank(s.items.map(lineText)) }))
       : [blankSection()],
-    steps: r.steps.length ? r.steps.map((s) => ({ title: s.title, values: s.items })) : [blankSteps()],
+    steps: r.steps.length ? r.steps.map((s) => ({ title: s.title, values: withTrailingBlank(s.items) })) : [blankSteps()],
     nutOn: !!r.nutrition,
     serving: r.nutrition?.serving || '',
     nut: r.nutrition?.values || {},
@@ -142,6 +142,21 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
 
   const setStepSection = (si, patch) =>
     set({ steps: f.steps.map((s, i) => (i === si ? { ...s, ...patch } : s)) });
+
+  function onStep(si, i, value) {
+    const values = f.steps[si].values.slice();
+    values[i] = value;
+    setStepSection(si, { values: withTrailingBlank(values) });
+  }
+
+  function onStepEnter(e, si, i) { // Enter starts the next step; Shift+Enter breaks the line inside one
+    if (e.key !== 'Enter' || e.shiftKey) return;
+    e.preventDefault();
+    const values = f.steps[si].values.slice();
+    values.splice(i + 1, 0, '');
+    focusNext.current = `passo${si}_${i + 1}`;
+    setStepSection(si, { values: withTrailingBlank(values) });
+  }
 
   function onIngredient(si, ii, value) {
     const values = f.sections[si].values.slice();
@@ -308,7 +323,7 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
 
           <div className="panel">
             <h2 className="h2 sm">Modo de preparo</h2>
-            <p className="hint">Escreva cada passo separado. Separe em partes se precisar, como recheio e massa.</p>
+            <p className="hint">Escreva um passo por linha e aperte Enter para o próximo. Separe em partes se precisar, como recheio e massa.</p>
             {f.steps.map((sec, si) => (
               <div className="sec" key={si}>
                 <label htmlFor={`parteP${si}`} className="sr-only">Nome da parte {si + 1} do preparo</label>
@@ -319,10 +334,9 @@ function Form({ id, initial, currentImg, currentOriginal, currentCrop }) {
                     <span className="num sm">{i + 1}</span>
                     <label htmlFor={`passo${si}_${i}`} className="sr-only">Passo {i + 1}</label>
                     <textarea id={`passo${si}_${i}`} rows={2} className="input" placeholder="Descreva o passo" value={s} maxLength={2000}
-                      onChange={(e) => setStepSection(si, { values: sec.values.map((x, xi) => (xi === i ? e.target.value : x)) })} />
+                      onChange={(e) => onStep(si, i, e.target.value)} onKeyDown={(e) => onStepEnter(e, si, i)} />
                   </div>
                 ))}
-                <button type="button" className="text-btn" onClick={() => setStepSection(si, { values: [...sec.values, ''] })}>+ Adicionar passo</button>
               </div>
             ))}
             <button type="button" className="text-btn" onClick={() => set({ steps: [...f.steps, blankSteps()] })}>+ Nova parte</button>

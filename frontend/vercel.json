@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://site-receitas-vs1b.onrender.com/api/:path*" },
+    { "source": "/api/:path*", "destination": "https://receitas-do-juninho.onrender.com/api/:path*" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "headers": [

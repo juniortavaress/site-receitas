@@ -184,7 +184,8 @@ def test_old_databases_get_the_new_columns(tmp_path):
         CREATE TABLE shopping (id INTEGER PRIMARY KEY, recipe_id INTEGER, qty TEXT NOT NULL DEFAULT '', name TEXT NOT NULL,
           bought INTEGER NOT NULL DEFAULT 0);
         INSERT INTO categories (slug, name) VALUES ('doces', 'Doces');
-        INSERT INTO recipes (name, category_id, image) VALUES ('Antiga', 1, 'abc');
+        INSERT INTO recipes (name, category_id, image, sections, steps)
+              VALUES ('Antiga', 1, 'abc', '[{"items": ["1 ovo"]}]', '["Bata."]');
     """)
     conn.commit()
     conn.close()

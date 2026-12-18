@@ -328,3 +328,26 @@ def test_list_says_what_each_recipe_still_lacks(client, recipe):
     missing = {r["name"]: r["missing"] for r in client.get("/api/recipes").get_json()}
     assert missing == {"Bolo de cenoura": [], "Sem passos": ["passos"], "Sem ingredientes": ["ingredientes"],
                        "Vazia": ["ingredientes", "passos"]}
+
+
+# ---------- visitors only see finished recipes ----------
+def test_visitors_do_not_see_recipes_without_photo_or_unfinished(client, anon):
+    done = client.post("/api/recipes", json={**RECIPE, "name": "Pronta"}).get_json()
+    client.post(f"/api/recipes/{done['id']}/image", data={"image": (png_bytes(), "a.png")})
+    no_photo = client.post("/api/recipes", json={**RECIPE, "name": "Sem foto"}).get_json()
+    no_steps = client.post("/api/recipes", json={**RECIPE, "name": "Sem passos", "steps": []}).get_json()
+    client.post(f"/api/recipes/{no_steps['id']}/image", data={"image": (png_bytes(), "a.png")})
+
+    names = lambda c: {r["name"] for r in c.get("/api/recipes").get_json()}
+    assert names(anon) == {"Pronta"}
+    assert names(client) == {"Pronta", "Sem foto", "Sem passos"}
+
+    assert anon.get(f"/api/recipes/{done['id']}").status_code == 200
+    assert anon.get(f"/api/recipes/{no_photo['id']}").status_code == 404
+    assert anon.get(f"/api/recipes/{no_steps['id']}").status_code == 404
+    assert client.get(f"/api/recipes/{no_photo['id']}").status_code == 200
+
+    count = lambda c: {x["slug"]: x for x in c.get("/api/categories").get_json()}["doces"]
+    assert count(anon)["count"] == 1 and count(client)["count"] == 3
+    # the cover must come from a recipe the visitor can open, not the newer unfinished one
+    assert count(anon)["img"] != count(client)["img"]

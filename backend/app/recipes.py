@@ -4,7 +4,7 @@ import json
 from flask import Blueprint, jsonify, request
 
 from . import images
-from .auth import admin_required
+from .auth import admin_required, is_admin
 from .db import get_db
 from .http import json_etag
 from .storage import StorageError
@@ -57,6 +57,11 @@ def _missing(row) -> list:
     except (ValueError, TypeError, ValidationError):
         pass
     return out
+
+
+def hidden(row) -> bool:
+    """Visitors only see finished recipes: a cover photo, ingredients and steps. The owner sees everything."""
+    return not row["image"] or bool(_missing(row))
 
 
 def _summary(row) -> dict:
@@ -127,6 +132,8 @@ def list_recipes():
     # Photo date, newest first. Recipes without a photo come last, newest recipe first.
     rows = get_db().execute(
         sql + " ORDER BY (r.image IS NULL), (r.image_date IS NULL), r.image_date DESC, r.id DESC", args).fetchall()
+    if not is_admin():
+        rows = [r for r in rows if not hidden(r)]
     more: dict = {}
     for p in get_db().execute("SELECT recipe_id, image, photo_date FROM recipe_photos ORDER BY id").fetchall():
         more.setdefault(p["recipe_id"], []).append((images.url(p["image"], thumb=True), _date_out(p["photo_date"])))
@@ -137,7 +144,7 @@ def list_recipes():
 @bp.get("/api/recipes/<int:rid>")
 def get_recipe(rid):
     row = _fetch(rid)
-    if not row:
+    if not row or (hidden(row) and not is_admin()):
         return _error("not found", 404)
     return json_etag(_detail(row))
 

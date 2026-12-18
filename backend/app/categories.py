@@ -1,32 +1,32 @@
 from flask import Blueprint, jsonify, request
 
-from .auth import admin_required
+from .auth import admin_required, is_admin
 from . import images
 from .db import INTEGRITY_ERRORS, get_db
 from .http import json_etag
 from .parsing import slugify
+from .recipes import hidden
 
 bp = Blueprint("categories", __name__)
-
-SQL = """
-SELECT c.id, c.slug, c.name, COUNT(r.id) AS count,
-       (SELECT image FROM recipes WHERE category_id = c.id AND image IS NOT NULL
-        ORDER BY id DESC LIMIT 1) AS image
-FROM categories c LEFT JOIN recipes r ON r.category_id = c.id
-GROUP BY c.id ORDER BY c.id
-"""
-
-
-def _row(r) -> dict:
-    return {
-        "id": r["id"], "slug": r["slug"], "name": r["name"], "count": r["count"],
-        "img": images.url(r["image"], thumb=True),
-    }
 
 
 @bp.get("/api/categories")
 def list_categories():
-    return json_etag([_row(r) for r in get_db().execute(SQL).fetchall()])
+    """Each category with its recipe count and the photo of its newest recipe, counting only what the caller can see."""
+    db = get_db()
+    owner = is_admin()
+    count: dict = {}
+    cover: dict = {}
+    for r in db.execute("SELECT id, category_id, image, sections, steps FROM recipes ORDER BY id DESC").fetchall():
+        if not owner and hidden(r):
+            continue
+        count[r["category_id"]] = count.get(r["category_id"], 0) + 1
+        if r["image"] and r["category_id"] not in cover:
+            cover[r["category_id"]] = r["image"]
+    return json_etag([
+        {"id": c["id"], "slug": c["slug"], "name": c["name"], "count": count.get(c["id"], 0),
+         "img": images.url(cover.get(c["id"]), thumb=True)}
+        for c in db.execute("SELECT id, slug, name FROM categories ORDER BY id").fetchall()])
 
 
 @bp.post("/api/categories")

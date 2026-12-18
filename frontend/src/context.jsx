@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from './api';
 import ConfirmDialog from './components/ConfirmDialog';
 import LoginModal from './components/LoginModal';
-import { resetCache } from './store';
+import { refresh, resetCache } from './store';
 
 const AuthCtx = createContext({ admin: false, ready: false });
 const ToastCtx = createContext(() => {});
@@ -69,6 +69,7 @@ export function Providers({ children }) {
         onCancel.current = null;
         setAdmin(true);
         setLoginOpen(false);
+        refresh(() => true); // the owner also sees unfinished recipes, which visitors' lists left out
       },
       logout: async () => {
         await api.post('logout');
